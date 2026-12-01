@@ -159,6 +159,42 @@ try {
   assert.equal(record.folder, '课程笔记')
   console.log('Immediate undo, restart, and trash restore passed after both external PDFs were moved.')
 
+  const [trashedId, activeId] = await page.evaluate(async () => {
+    const records = (await window.liftInk.loadNoteIndex()).value
+    const base = { ...records[0], kind: 'blank', folder: '未分类' }
+    const trashed = { ...base, id: 'to-empty', title: '第二篇待清空笔记', trashed: true, trashedAt: Date.now() }
+    const active = { ...base, id: 'keep-active', title: '保留笔记', trashed: false }
+    await window.liftInk.initializeNote(trashed)
+    await window.liftInk.initializeNote(active)
+    await window.liftInk.saveNoteIndex([
+      ...records.map((note) => ({ ...note, trashed: true, trashedAt: Date.now() })), trashed, active
+    ])
+    return [trashed.id, active.id]
+  })
+  await app.close()
+  page = await launch()
+  assert.deepEqual(await page.evaluate((id) => window.liftInk.emptyTrash([id]), activeId), { removed: [], failed: [] })
+  await page.getByRole('button', { name: '回收站', exact: true }).click()
+  const empty = page.getByRole('button', { name: '清空回收站', exact: true })
+  const confirmation = page.getByRole('alertdialog', { name: '清空回收站？' })
+  await empty.click()
+  await confirmation.getByText('将永久删除回收站中的 2 篇笔记。删除后无法还原。').waitFor()
+  await confirmation.getByRole('button', { name: '取消' }).click()
+  assert.equal(await page.locator('.trash-row').count(), 2)
+  await empty.click()
+  await confirmation.getByRole('button', { name: '永久删除' }).click()
+  await page.getByText('回收站为空', { exact: true }).waitFor()
+  assert(await empty.isDisabled())
+  await app.close()
+  page = await launch()
+  const remaining = await page.evaluate(async (ids) =>
+    Promise.all(ids.map(async (noteId) => Boolean((await window.liftInk.loadDocument(noteId)).value))),
+  [id, trashedId, activeId])
+  assert.deepEqual(remaining, [false, false, true])
+  assert.deepEqual(await page.evaluate(async () =>
+    (await window.liftInk.loadNoteIndex()).value.map((note) => note.id)), [activeId])
+  console.log('Empty trash confirmation, cancellation, and permanent deletion survived restart.')
+
   const executablePath = process.env['LIFTINK_TEST_PACKAGED_EXE']
   if (executablePath) {
     await app.close()

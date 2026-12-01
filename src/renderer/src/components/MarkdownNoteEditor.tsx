@@ -174,8 +174,19 @@ export default function MarkdownNoteEditor({
         if (editor.isDestroyed) return
         const images = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : [])
         const selection = bookmark.resolve(editor.state.doc)
-        if (images.length && !editor.commands.insertContentAt({ from: selection.from, to: selection.to }, images,
-          { updateSelection: editor.state.selection.eq(selection) })) throw new Error('无法在光标处插入图片')
+        const selectInserted = editor.state.selection.eq(selection)
+        if (images.length && !editor.chain().insertContentAt({ from: selection.from, to: selection.to }, images,
+          { updateSelection: selectInserted }).command(({ tr }) => {
+          if (!selectInserted) return true
+          let imagePos: number | undefined
+          tr.mapping.maps.at(-1)?.forEach((_oldFrom, _oldTo, from, to) => {
+            tr.doc.nodesBetween(from, to, (node, pos) => {
+              if (node.type.name === 'liftInkImage') imagePos = pos
+            })
+          })
+          if (imagePos !== undefined) tr.setSelection(NodeSelection.create(tr.doc, imagePos)).scrollIntoView()
+          return true
+        }).run()) throw new Error('无法在光标处插入图片')
         if (images.length !== files.length) setStatus(`已粘贴 ${images.length} 张图片，${files.length - images.length} 张未导入（支持不超过 20 MB 的 PNG、JPG、WebP，单次最多 10 张）`)
       } catch (error) { if (!editor.isDestroyed) setStatus(`图片粘贴失败：${String(error)}`) }
       finally { editor.off('transaction', track) }
@@ -202,7 +213,7 @@ export default function MarkdownNoteEditor({
     const asset = await window.liftInk.storeImage('image/png', dataUrl.split(',')[1])
     const current = editor.state.doc.nodeAt(crop.from)
     if (current?.type.name !== 'liftInkImage' || current.attrs.assetId !== crop.assetId) throw new Error('图片位置已变化，请重新选择')
-    editor.view.dispatch(editor.state.tr.setNodeMarkup(crop.from, undefined, { assetId: asset.assetId, alt: crop.alt }))
+    editor.view.dispatch(editor.state.tr.setNodeMarkup(crop.from, undefined, { ...current.attrs, assetId: asset.assetId, alt: crop.alt }))
     setCrop(null)
   }
   const moveImage = (direction: -1 | 1): void => {

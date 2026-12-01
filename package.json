@@ -1,6 +1,6 @@
 {
   "name": "liftink-desktop",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "LiftInk desktop handwritten notes",
   "main": "./out/main/index.js",
   "scripts": {

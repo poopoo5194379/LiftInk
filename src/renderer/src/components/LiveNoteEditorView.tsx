@@ -60,15 +60,16 @@ import { MAX_NOTE_PAGES } from '../../../shared/editor'
 import { DocumentHistory, emptyDocument, isUnusedContinuation } from '../editor/history'
 import { exportPages, makeBackup, pageSvg, renderPng } from '../editor/export'
 import { inkOpacity, isHighlighter, isMeaningfulInk, multiplyHighlighter, pagePaintBand, penStyles, straightLinePoints, strokePath } from '../editor/ink'
-import { InkInput, type InkSample } from '../editor/inkInput'
+import { InkInput, inkMoveEvents, predictedInkEvent, type InkSample } from '../editor/inkInput'
 import { maxTraceSamples, type InkTrace } from '../editor/inkTrace'
 import InkComparison from './InkComparison'
 import { pageSize, paperColors, paperPattern, paperSpacings } from '../editor/paper'
 import { defaultNotePage, preferenceDefaults, type Preferences } from '../editor/preferences'
+import { shortcutFor, shortcutFromEvent, shortcutLabel, type ShortcutAction } from '../editor/shortcuts'
 import { createEditorAutosave, flushEditorSaves } from '../editor/autosave'
 import { useNoteFocus } from '../editor/useNoteFocus'
 import { focusTotal, formatDuration } from '../editor/noteActivity'
-import { distanceToSegment, splitInk, insidePolygon, elementBounds, moveElement, scaleElement } from '../editor/geometry'
+import { distanceToSegment, inkTouchesEraser, splitInk, insidePolygon, elementBounds, moveElement, scaleElement } from '../editor/geometry'
 import { base64Of, loadReferencedAssets, readPortable, restoreReferencedAssets } from '../editor/portable'
 import { draftText, richNodes } from '../../../shared/noteResources'
 import type {
@@ -116,7 +117,7 @@ type Props = {
   onTagsChange?: (tags: string[]) => void
   onCreateTag?: (tag: string) => void
   preferences?: Preferences
-  onBrushPreferences?: (patch: Pick<Partial<Preferences>, 'stability' | 'pressureCurve'>) => void
+  onBrushPreferences?: (patch: Pick<Partial<Preferences>, 'stability' | 'inkFollow' | 'pressureCurve' | 'eraserMode'>) => void
   saveDraft?: (document: NoteDocument) => Promise<void>
   onDocumentSaved?: (id: string, timestamp: number, pages: number) => void
   initialPdfQuery?: string
@@ -138,23 +139,33 @@ type EditorPrompt = { kind: 'text' | 'layer' | 'bookmark'; pageId: string; point
 type Brush = Required<Pick<InkElement, 'brush' | 'color' | 'width' | 'pressureSensitive'>> &
   Pick<InkElement, 'penStyle' | 'stability' | 'pressureCurve' | 'inkVersion' | 'pressureInput'>
 type ToolPanel = 'pen' | 'highlighter' | 'eraser' | 'brush' | 'width' | 'highlight-width'
+const imageCorners = [
+  { x: 0, y: 0, label: '左上角', cursor: 'nwse-resize' },
+  { x: 1, y: 0, label: '右上角', cursor: 'nesw-resize' },
+  { x: 0, y: 1, label: '左下角', cursor: 'nesw-resize' },
+  { x: 1, y: 1, label: '右下角', cursor: 'nwse-resize' }
+] as const
+type ImageCorner = typeof imageCorners[number]
 type InkDrag = {
   kind: 'ink'
   id: number
   pageId: string
   input: InkInput
+  start: InkPoint
   brush: Brush
   stylus: boolean
   layerId: string
   inverse: DOMMatrix
   preview: SVGPathElement
   screenScale: number
+  predicted?: InkSample
+  predictionTimer?: number
   holdTimer?: number
   holdAnchor?: InkPoint
   straightened?: boolean
   trace?: InkTrace
 }
-type EraseDrag = { kind: 'erase'; id: number; pageId: string; previous: InkPoint; radius: number; fragments: Map<string, InkElement[]>; candidates: { stroke: InkElement; bounds: ReturnType<typeof elementBounds> }[] }
+type EraseDrag = { kind: 'erase'; id: number; pageId: string; previous: InkPoint; radius: number; mode: Preferences['eraserMode']; fragments: Map<string, InkElement[]>; candidates: { stroke: InkElement; bounds: ReturnType<typeof elementBounds>; inkRadius: number }[] }
 type Drag =
   | InkDrag
   | EraseDrag
@@ -168,14 +179,13 @@ type Drag =
       pageId: string
       original: ImageElement
       start: InkPoint
-      resize: boolean
-      latest: ImageElement
+      corner: ImageCorner
     }
   | { kind: 'hand'; id: number; x: number; y: number; left: number; top: number }
 const toolButtons: { id: Tool; name: string; help: string; Icon: typeof PenLine }[] = [
   { id: 'pen', name: '钢笔', help: '自由书写或绘画；画线后按住不动 2 秒可拉直。', Icon: PenLine },
   { id: 'highlighter', name: '荧光笔', help: '用半透明颜色标出重点；画线后按住不动 2 秒可拉直。', Icon: Highlighter },
-  { id: 'eraser', name: '橡皮擦', help: '擦除圆圈经过的笔迹。', Icon: Eraser },
+  { id: 'eraser', name: '橡皮擦', help: '在橡皮设置中选择局部擦除或按笔画擦除。', Icon: Eraser },
   { id: 'select', name: '选择', help: '拖动图片、文字或笔迹；双击文本框编辑（V）。', Icon: LassoSelect },
   { id: 'hand', name: '移动画布', help: '拖动纸面来平移视野。', Icon: Hand },
   { id: 'text', name: '文本', help: '点击纸面添加文字，双击已有文字可编辑。', Icon: Type },
@@ -193,7 +203,7 @@ const highlightPalette = [
   { name: '荧光绿', color: '#62ff13' }, { name: '荧光蓝', color: '#00e5ff' },
   { name: '荧光紫', color: '#b652ff' }, { name: '荧光橙', color: '#ff9700' }
 ]
-const toolKeys: Partial<Record<string, Tool>> = { KeyP: 'pen', KeyE: 'eraser', KeyH: 'hand', KeyL: 'select', KeyV: 'select' }
+const toolShortcuts = [['pen', 'pen'], ['eraser', 'eraser'], ['hand', 'hand'], ['select', 'select'], ['alternateSelect', 'select']] as const
 
 function readInkSample(event: PointerEvent, inverse: DOMMatrix, stylus: boolean): InkSample {
   const { clientX, clientY } = event
@@ -257,8 +267,11 @@ export default function LiveNoteEditorView({
   const [penPressure, setPenPressure] = useState(preferences.pressure)
   const [penStyle, setPenStyle] = useState<PenStyle>(preferences.penStyle)
   const [stability, setStability] = useState(preferences.stability)
+  const shortcut = (action: ShortcutAction): string => shortcutFor(preferences.shortcuts, action)
   const [pressureCurve, setPressureCurve] = useState(preferences.pressureCurve)
   const [eraserSize, setEraserSize] = useState<number | 'page'>(24)
+  const [localEraserMode, setLocalEraserMode] = useState(preferences.eraserMode)
+  const eraserMode = onBrushPreferences ? preferences.eraserMode : localEraserMode
   const [toolPanel, setToolPanel] = useState<{ kind: ToolPanel; anchor: HTMLButtonElement } | null>(null)
   const [inkComparisonOpen, setInkComparisonOpen] = useState(false)
   const lastInkTrace = useRef<InkTrace | null>(null)
@@ -381,7 +394,10 @@ export default function LiveNoteEditorView({
   const shownImage = previewImage?.id === selectedId ? previewImage : selectedImage
   useEffect(() => () => {
     window.cancelAnimationFrame(inkFrame.current)
-    if (dragRef.current?.kind === 'ink') window.clearTimeout(dragRef.current.holdTimer)
+    if (dragRef.current?.kind === 'ink') {
+      window.clearTimeout(dragRef.current.holdTimer)
+      window.clearTimeout(dragRef.current.predictionTimer)
+    }
     dragRef.current = null
     void autosave.flush().catch(() => undefined)
   }, [autosave])
@@ -548,22 +564,25 @@ export default function LiveNoteEditorView({
     const currentPage = history?.current.pages.find((item) => item.id === pageId)
     if (!history || !currentPage) return
     const size = await imageDimensions(image.dataUrl)
-    const width = Math.min(460, size.width)
+    const paper = pageSize(currentPage)
+    const scale = Math.min(1, 460 / size.width, paper.width * 0.8 / size.width, paper.height * 0.75 / size.height)
+    const width = size.width * scale
+    const height = size.height * scale
     const element: ImageElement = {
       kind: 'image',
       id: crypto.randomUUID(),
       assetId: image.assetId,
-      x: 145,
-      y: 180,
+      x: Math.min(145, (paper.width - width) / 2),
+      y: Math.min(180, (paper.height - height) / 2),
       width,
-      height: Math.max(1, Math.round((width * size.height) / size.width)),
+      height,
       layerId: activeLayer.id
     }
     setAssetUrls((current) => ({ ...current, [image.assetId]: image.dataUrl }))
     publish(history.changeElements(currentPage.id, [{ id: element.id, after: element }]))
     setSelectedId(element.id)
     setSelectedIds([element.id])
-    setTool('select')
+    chooseEditorTool('select')
   }
   const insertFile = async (file: File): Promise<void> => {
     try {
@@ -849,20 +868,23 @@ export default function LiveNoteEditorView({
     const keyDown = (event: KeyboardEvent): void => {
       const target = event.target as HTMLElement
       const owner = target.closest('.editor-view')
-      if (event.isComposing || cropTarget || toolPanel || inkComparisonOpen || pageToDelete || pendingPdf ||
+      if (event.defaultPrevented || event.isComposing || cropTarget || toolPanel || inkComparisonOpen || pageToDelete || pendingPdf ||
           (owner ? owner !== editorRoot.current : embedded || (focusNoteId && focusNoteId !== note.id))) return
-      const exitsFullscreen = event.key === 'Escape' && window.document.fullscreenElement === editorRoot.current
-      if ((event.key === 'F11' || exitsFullscreen) && !editorPrompt && !exportOpen && !capture && !excerptCrop) {
+      const key = shortcutFromEvent(event)
+      const editable = target.closest('input,textarea,select,[contenteditable="true"]')
+      const allowed = !editable || key?.includes('+') || /^F\d+$/.test(key ?? '')
+      const exitsFullscreen = (key === shortcut('exitFullscreen') || event.key === 'Escape') && window.document.fullscreenElement === editorRoot.current
+      if ((exitsFullscreen || (allowed && key === shortcut('fullscreen'))) && !editorPrompt && !exportOpen && !capture && !excerptCrop) {
         event.preventDefault()
         if (!event.repeat) void toggleNoteFullscreen()
         return
       }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && !editorPrompt && !exportOpen && !capture) {
+      if (allowed && key === shortcut('save') && !editorPrompt && !exportOpen && !capture) {
         event.preventDefault()
         if (historyRef.current) saveLatest(historyRef.current.current)
         return
       }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' &&
+      if (allowed && key === shortcut('findPdf') &&
           document && !noteFullscreen && !editorPrompt && !exportOpen && !capture) {
         event.preventDefault()
         setPdfSearchOpen(true)
@@ -876,20 +898,20 @@ export default function LiveNoteEditorView({
         closePdfSearch()
         return
       }
-      if (target.closest('input,textarea,[contenteditable="true"]')) return
-      if (event.code === 'Digit0' && (event.ctrlKey || event.metaKey) && page && !editorPrompt && !exportOpen && !capture) {
+      if (editable) return
+      if (key === shortcut('fitPage') && page && !editorPrompt && !exportOpen && !capture) {
         event.preventDefault()
         fitCanvas(page, 'page')
         return
       }
-      const shortcutTool = toolKeys[event.code]
-      if (shortcutTool && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey &&
+      const shortcutTool = toolShortcuts.find(([action]) => key === shortcut(action))?.[1]
+      if (shortcutTool &&
           !target.closest('select, [role="dialog"]') && !editorPrompt && !exportOpen && !capture && !dragRef.current) {
         event.preventDefault()
         chooseEditorTool(shortcutTool)
         return
       }
-      if (event.code === 'Space' && !target.closest('button:focus-visible,select')) {
+      if (key === shortcut('pan') && !target.closest('button:focus-visible,select,[role="dialog"]') && !editorPrompt && !exportOpen && !capture) {
         event.preventDefault()
         keysRef.current.space = true
       }
@@ -897,19 +919,17 @@ export default function LiveNoteEditorView({
         event.preventDefault()
         keysRef.current.alt = true
       }
-      if (event.ctrlKey || event.metaKey) {
-        const key = event.key.toLowerCase()
-        if (key === 'z' || key === 'y') {
-          event.preventDefault()
-          if (key === 'y' || event.shiftKey) redo()
-          else undo()
-        }
+      if (key === shortcut('undo') || key === shortcut('redo') || key === shortcut('alternateRedo')) {
+        event.preventDefault()
+        if (key === shortcut('undo')) undo()
+        else redo()
       } else if (
-        (event.key === 'Delete' || event.key === 'Backspace') &&
+        (key === shortcut('deleteSelection') || key === shortcut('alternateDelete')) &&
         selectedIds.length > 0 &&
         page &&
         historyRef.current
       ) {
+        event.preventDefault()
         const editable = page.elements.filter((element) => selectedIds.includes(element.id) && canEdit(element, page))
         if (editable.length) publish(historyRef.current.changeElements(page.id, editable.map(({ id }) => ({ id, after: null }))))
         setSelectedId(null)
@@ -927,7 +947,7 @@ export default function LiveNoteEditorView({
       }
     }
     const keyUp = (event: KeyboardEvent): void => {
-      if (event.code === 'Space') keysRef.current.space = false
+      if (event.code === shortcut('pan')) keysRef.current.space = false
       if (event.key === 'Alt') keysRef.current.alt = false
     }
     const blur = (): void => {
@@ -1167,7 +1187,8 @@ export default function LiveNoteEditorView({
       const inverse = matrix.inverse()
       const first = readInkSample(event.nativeEvent, inverse, stylus)
       const screenScale = Math.hypot(matrix.a, matrix.b)
-      const input = new InkInput(first, screenScale, brush.stability ?? 0, stylus)
+      const follow = drawingTool === 'pen' ? preferences.inkFollow : null
+      const input = new InkInput(first, screenScale, brush.stability ?? 0, stylus, follow)
       const preview = window.document.createElementNS('http://www.w3.org/2000/svg', 'path')
       preview.setAttribute('fill', brush.color)
       preview.setAttribute('opacity', String(inkOpacity(brush)))
@@ -1175,13 +1196,15 @@ export default function LiveNoteEditorView({
       if (drawingTool === 'highlighter' && multiplyHighlighter(targetPage)) preview.style.mixBlendMode = 'multiply'
       previewLayer.appendChild(preview)
       dragRef.current = {
-        kind: 'ink', id: event.pointerId, pageId: targetPage.id, input,
+        kind: 'ink', id: event.pointerId, pageId: targetPage.id, input, start: first,
         brush, stylus, layerId: activeLayer.id, inverse, preview, screenScale,
-        trace: drawingTool === 'pen' ? { version: 1, samples: [first], screenScale, stylus, brush } : undefined
+        trace: drawingTool === 'pen' ? { version: 1, samples: [first], screenScale, stylus, brush, follow: follow ?? undefined } : undefined
       }
     } else if (drawingTool === 'eraser') {
-      const candidates = targetPage.elements.flatMap((stroke) => stroke.kind === 'ink' && canEdit(stroke, targetPage) ? [{ stroke, bounds: elementBounds(stroke) }] : [])
-      const drag: EraseDrag = { kind: 'erase', id: event.pointerId, pageId: targetPage.id, previous: point, radius: eraserDiameterFor(targetPage) / 2, fragments: new Map(), candidates }
+      const candidates = targetPage.elements.flatMap((stroke) => stroke.kind === 'ink' && canEdit(stroke, targetPage)
+        ? [{ stroke, bounds: elementBounds(stroke), inkRadius: stroke.width * (stroke.penStyle ? penStyles[stroke.penStyle].size : 1) / 2 }]
+        : [])
+      const drag: EraseDrag = { kind: 'erase', id: event.pointerId, pageId: targetPage.id, previous: point, radius: eraserDiameterFor(targetPage) / 2, mode: eraserMode, fragments: new Map(), candidates }
       dragRef.current = drag
       eraseAt(drag, point)
       setHover({ pageId: targetPage.id, point })
@@ -1218,15 +1241,15 @@ export default function LiveNoteEditorView({
       }
       setSelectedId(hit?.id ?? null)
       setSelectedIds(hit ? [hit.id] : [])
-      if (hit?.kind === 'image' && resizing)
+      const corner = resizing ? imageCorners[Number((event.target as SVGElement).dataset.imageCorner)] : undefined
+      if (hit?.kind === 'image' && corner)
         dragRef.current = {
           kind: 'image',
           id: event.pointerId,
           pageId: targetPage.id,
           original: hit,
           start: point,
-          latest: hit,
-          resize: resizing
+          corner
         }
       else if (hit) {
         dragRef.current = { kind: 'selection', id: event.pointerId, pageId: targetPage.id, start: point, ids: [hit.id] }
@@ -1262,10 +1285,19 @@ export default function LiveNoteEditorView({
     const right = Math.max(previous.x, point.x) + radius
     const bottom = Math.max(previous.y, point.y) + radius
     let changed = false
-    for (const { stroke, bounds } of drag.candidates) {
-      if (bounds.x > right || bounds.y > bottom || bounds.x + bounds.width < left || bounds.y + bounds.height < top) continue
+    for (const { stroke, bounds, inkRadius } of drag.candidates) {
+      const padding = drag.mode === 'stroke' ? inkRadius : 0
+      if (bounds.x > right + padding || bounds.y > bottom + padding ||
+          bounds.x + bounds.width < left - padding || bounds.y + bounds.height < top - padding) continue
       const previousPieces = drag.fragments.get(stroke.id) ?? [stroke]
       if (!previousPieces.length) continue
+      if (drag.mode === 'stroke') {
+        if (inkTouchesEraser(stroke.points, previous, point, radius + inkRadius)) {
+          changed = true
+          drag.fragments.set(stroke.id, [])
+        }
+        continue
+      }
       const farX = Math.max(Math.abs(bounds.x - point.x), Math.abs(bounds.x + bounds.width - point.x))
       const farY = Math.max(Math.abs(bounds.y - point.y), Math.abs(bounds.y + bounds.height - point.y))
       const pieces = Math.hypot(farX, farY) <= radius
@@ -1299,6 +1331,7 @@ export default function LiveNoteEditorView({
   const clearPointerPreview = (): void => {
     if (dragRef.current?.kind === 'ink') {
       window.clearTimeout(dragRef.current.holdTimer)
+      window.clearTimeout(dragRef.current.predictionTimer)
       dragRef.current.preview.remove()
     }
     dragRef.current = null
@@ -1388,6 +1421,23 @@ export default function LiveNoteEditorView({
     setDragPreview(transfer || (transferable && outside) ? { dx: 0, dy: 0 } : { dx, dy })
     return transferable
   }
+  const resizeImage = ({ original, start, corner }: Extract<Drag, { kind: 'image' }>, point: InkPoint): ImageElement => {
+    const horizontal = corner.x ? original.width : -original.width
+    const vertical = corner.y ? original.height : -original.height
+    const projectedScale = 1 + ((point.x - start.x) * horizontal + (point.y - start.y) * vertical) /
+      (horizontal * horizontal + vertical * vertical)
+    const longSide = Math.max(original.width, original.height)
+    const scale = Math.max(Math.min(1, 24 / longSide), Math.min(20_000 / longSide, projectedScale))
+    const width = original.width * scale
+    const height = original.height * scale
+    return {
+      ...original,
+      x: original.x + (corner.x ? 0 : original.width - width),
+      y: original.y + (corner.y ? 0 : original.height - height),
+      width,
+      height
+    }
+  }
   const pointerMove = (event: React.PointerEvent<SVGSVGElement>): void => {
     const drag = dragRef.current
     if (!drag || drag.id !== event.pointerId) {
@@ -1406,8 +1456,7 @@ export default function LiveNoteEditorView({
         updateHover(event)
         return
       }
-      const entries = event.nativeEvent.getCoalescedEvents?.() ?? [event.nativeEvent]
-      for (const entry of entries.length ? entries : [event.nativeEvent]) {
+      for (const entry of inkMoveEvents(event.nativeEvent)) {
         if (drag.stylus && entry.pressure === 0 && entry.buttons === 0) continue
         const sample = readInkSample(entry, drag.inverse, drag.stylus)
         if (drag.trace) {
@@ -1416,10 +1465,18 @@ export default function LiveNoteEditorView({
         }
         drag.input.add(sample)
       }
-      const points = drag.input.preview()
-      const first = points[0]
-      const last = points.at(-1)!
-      const length = Math.hypot(last.x - first.x, last.y - first.y) * drag.screenScale
+      const predicted = predictedInkEvent(event.nativeEvent, drag.input.predictionHorizon)
+      drag.predicted = predicted && readInkSample(predicted, drag.inverse, drag.stylus)
+      if (drag.predicted) {
+        window.clearTimeout(drag.predictionTimer)
+        drag.predictionTimer = window.setTimeout(() => {
+          drag.predicted = undefined
+          if (dragRef.current === drag && !drag.straightened && !inkFrame.current)
+            drag.preview.setAttribute('d', strokePath(drag.input.preview(), drag.brush))
+        }, drag.input.predictionHorizon + 20)
+      }
+      const last = drag.input.previewTip()
+      const length = Math.hypot(last.x - drag.start.x, last.y - drag.start.y) * drag.screenScale
       if (!drag.straightened && length >= 12 &&
           (!drag.holdAnchor || Math.hypot(last.x - drag.holdAnchor.x, last.y - drag.holdAnchor.y) * drag.screenScale >= 2)) {
         window.clearTimeout(drag.holdTimer)
@@ -1433,7 +1490,9 @@ export default function LiveNoteEditorView({
       if (!inkFrame.current) {
         inkFrame.current = window.requestAnimationFrame(() => {
           inkFrame.current = 0
-          if (dragRef.current === drag) drag.preview.setAttribute('d', strokePath(drag.straightened ? straightLinePoints(drag.input.preview()) : drag.input.preview(), drag.brush))
+          if (dragRef.current !== drag) return
+          const points = drag.input.preview(drag.straightened ? undefined : drag.predicted)
+          drag.preview.setAttribute('d', strokePath(drag.straightened ? straightLinePoints(points) : points, drag.brush))
         })
       }
     } else if (drag.kind === 'erase') {
@@ -1488,17 +1547,7 @@ export default function LiveNoteEditorView({
       }
       setResizePreview(drag.latest)
     } else {
-      const point = pointOnPage(event)
-      const dx = point.x - drag.start.x,
-        dy = point.y - drag.start.y
-      drag.latest = drag.resize
-        ? {
-            ...drag.original,
-            width: Math.max(40, drag.original.width + dx),
-            height: Math.max(40, drag.original.height + dy)
-          }
-        : { ...drag.original, x: drag.original.x + dx, y: drag.original.y + dy }
-      setPreviewImage(drag.latest)
+      setPreviewImage(resizeImage(drag, pointOnPage(event)))
     }
   }
   const pointerUp = (event: React.PointerEvent<SVGSVGElement>): void => {
@@ -1571,16 +1620,10 @@ export default function LiveNoteEditorView({
       publish(historyRef.current.changeElements(targetPage.id, [{ id: element.id, after: element }]))
     } else if (drag.kind === 'resize' && drag.original !== drag.latest) {
       publish(historyRef.current.changeElements(targetPage.id, [{ id: drag.original.id, after: drag.latest }]))
-    } else if (
-      drag.kind === 'image' &&
-      (drag.latest.x !== drag.original.x ||
-        drag.latest.y !== drag.original.y ||
-        drag.latest.width !== drag.original.width ||
-        drag.latest.height !== drag.original.height)
-    ) {
-      publish(
-        historyRef.current.changeElements(targetPage.id, [{ id: drag.original.id, after: drag.latest }])
-      )
+    } else if (drag.kind === 'image') {
+      const resized = resizeImage(drag, pointOnPage(event))
+      if (resized.width !== drag.original.width)
+        publish(historyRef.current.changeElements(targetPage.id, [{ id: drag.original.id, after: resized }]))
     }
     clearPointerPreview()
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
@@ -1824,20 +1867,20 @@ export default function LiveNoteEditorView({
             {saveState}
           </span>
           <EditorButton className="editor-pages-toggle" aria-label="导入 PDF" help="将 PDF 加入当前笔记以便批注。" onClick={() => pdfRef.current?.click()} disabled={importing || !document}><FileUp size={17} /><span>PDF</span></EditorButton>
-          <EditorButton ref={pdfSearchButton} className={`editor-pages-toggle ${pdfSearchOpen ? 'active' : ''}`} aria-label="查找 PDF 原文" help="搜索 PDF 正文（Ctrl/Cmd+F）。" aria-expanded={pdfSearchOpen} onClick={() => pdfSearchOpen ? closePdfSearch() : setPdfSearchOpen(true)} disabled={!document}><Search size={17} /></EditorButton>
+          <EditorButton ref={pdfSearchButton} className={`editor-pages-toggle ${pdfSearchOpen ? 'active' : ''}`} aria-label="查找 PDF 原文" help={`搜索 PDF 正文（${shortcutLabel(shortcut('findPdf'))}）。`} aria-expanded={pdfSearchOpen} onClick={() => pdfSearchOpen ? closePdfSearch() : setPdfSearchOpen(true)} disabled={!document}><Search size={17} /></EditorButton>
           {document?.pages.some((item) => item.sourcePdfId) && <EditorButton aria-label="选择 PDF 原文" help="开启后可在可见 PDF 页面拖选文字，再用系统复制快捷键复制。扫描页识别后，可在 PDF 查找中复制 OCR 文字。" aria-pressed={selectPdfText}
             className={`editor-pages-toggle${selectPdfText ? ' active' : ''}`} onClick={() => setSelectPdfText(!selectPdfText)}><ScanText size={17} /></EditorButton>}
           <EditorButton aria-label="识别手写" help="尝试识别当前页笔迹，核对后加入搜索。" disabled={!page || inkRecognizing}
             onClick={() => void recognizePageInk()}><ScanEye size={17} /></EditorButton>
           <EditorButton className="editor-pages-toggle" aria-label="导出或备份" help="导出 PDF、图片或原生笔记备份。" onClick={() => setExportOpen(true)}><FileDown size={17} /></EditorButton>
           {!embedded && <EditorButton className={`editor-pages-toggle ${dualOpen ? 'active' : ''}`} aria-label="双开页面" help="在右侧打开另一篇笔记编辑，或参照当前笔记的另一页。" onClick={() => { if (dualOpen) closeDual(); else { setDualOpen(true); setPagesOpen(false); setDualPageId(pageId) } }}><Split size={17} /></EditorButton>}
-          <EditorButton className="editor-pages-toggle" aria-label="全屏笔记" help="全屏显示画布和书写工具（F11）。" onClick={() => void toggleNoteFullscreen()}><Maximize size={18} /></EditorButton>
+          <EditorButton className="editor-pages-toggle" aria-label="全屏笔记" help={`全屏显示画布和书写工具（${shortcutLabel(shortcut('fullscreen'))}）。`} onClick={() => void toggleNoteFullscreen()}><Maximize size={18} /></EditorButton>
           <EditorButton
             className="editor-icon"
             aria-label="撤销"
             disabled={!historyFlags.undo}
             onClick={undo}
-            help="撤回上一次更改（Ctrl/Cmd+Z）。"
+            help={`撤回上一次更改（${shortcutLabel(shortcut('undo'))}）。`}
           >
             <Undo2 size={18} />
           </EditorButton>
@@ -1846,7 +1889,7 @@ export default function LiveNoteEditorView({
             aria-label="重做"
             disabled={!historyFlags.redo}
             onClick={redo}
-            help="恢复刚撤回的更改（Ctrl/Cmd+Shift+Z）。"
+            help={`恢复刚撤回的更改（${shortcutLabel(shortcut('redo'))}）。`}
           >
             <Redo2 size={18} />
           </EditorButton>
@@ -1917,7 +1960,7 @@ export default function LiveNoteEditorView({
                 aria-label={name}
                 help={help}
                 aria-pressed={tool === id}
-                aria-keyshortcuts={id === 'select' ? 'V' : undefined}
+                aria-keyshortcuts={toolShortcuts.filter(([, tool]) => tool === id).map(([action]) => shortcutLabel(shortcut(action), true)).join(' ') || undefined}
                 className={tool === id ? 'active' : ''}
                 onClick={() => chooseEditorTool(id)}
               >
@@ -1933,7 +1976,7 @@ export default function LiveNoteEditorView({
               <EditorButton aria-label="自定义荧光笔宽" help="拖动滑块或输入精确笔宽。" aria-haspopup="dialog" aria-expanded={toolPanel?.kind === 'highlight-width'} onClick={(event) => openToolPanel('highlight-width', event.currentTarget)}>{highlightWidth} px</EditorButton>
             </>
             ) : tool === 'eraser' ? (
-              <EditorButton aria-label={`橡皮大小 ${eraserDiameter} 像素`} label="橡皮大小" help="拖动滑块或输入直径，最大可设为页面大小。" aria-haspopup="dialog" aria-expanded={toolPanel?.kind === 'eraser'} onClick={(event) => openToolPanel('eraser', event.currentTarget)}>
+              <EditorButton aria-label={`橡皮大小 ${eraserDiameter} 像素`} label={eraserMode === 'stroke' ? '按笔画擦除' : '橡皮设置'} help="切换擦除方式，或拖动滑块调整橡皮直径。" aria-haspopup="dialog" aria-expanded={toolPanel?.kind === 'eraser'} onClick={(event) => openToolPanel('eraser', event.currentTarget)}>
                 <span className="editor-eraser-size">{eraserDiameter}</span>
               </EditorButton>
             ) : (
@@ -1984,7 +2027,7 @@ export default function LiveNoteEditorView({
             >
               <Pin size={18} />
             </EditorButton>
-            {noteFullscreen && <EditorButton aria-label="退出全屏" help="退出全屏（Esc 或 F11）。" onClick={() => void toggleNoteFullscreen()}><Minimize size={18} /></EditorButton>}
+            {noteFullscreen && <EditorButton aria-label="退出全屏" help={`退出全屏（${shortcutLabel(shortcut('exitFullscreen'))}）。`} onClick={() => void toggleNoteFullscreen()}><Minimize size={18} /></EditorButton>}
             <input
               ref={fileRef}
               className="editor-file-input"
@@ -2127,15 +2170,16 @@ export default function LiveNoteEditorView({
                         strokeWidth="2"
                         pointerEvents="none"
                       />
-                      <rect
-                        data-handle="resize"
-                        x={shownImage.x + dragPreview.dx + shownImage.width - 8}
-                        y={shownImage.y + dragPreview.dy + shownImage.height - 8}
-                        width="16"
-                        height="16"
-                        rx="3"
-                        fill="#7560d0"
-                      />
+                      {imageCorners.map((corner, index) => {
+                        const handleSize = Math.min(12 / paperZoom, shownImage.width / 2, shownImage.height / 2)
+                        const label = `从${corner.label}等比缩放图片`
+                        return <rect key={corner.label} data-handle="resize" data-image-corner={index}
+                          aria-label={label} x={shownImage.x + dragPreview.dx + corner.x * shownImage.width - handleSize / 2}
+                          y={shownImage.y + dragPreview.dy + corner.y * shownImage.height - handleSize / 2}
+                          width={handleSize} height={handleSize} rx={2 / paperZoom} fill="#7560d0" style={{ cursor: corner.cursor }}>
+                          <title>{label}</title>
+                        </rect>
+                      })}
                     </g>
                   )}
                 </svg>
@@ -2401,13 +2445,22 @@ export default function LiveNoteEditorView({
               <div className="editor-brush-options">
                 {(Object.keys(penStyles) as PenStyle[]).map((style) => <button key={style} title={penStyles[style].help} aria-pressed={penStyle === style} onClick={() => setPenStyle(style)}>{penStyles[style].name}</button>)}
               </div>
-              <label>平滑 <output>{Math.round(stability * 100)}%</output><input aria-label="笔迹平滑" type="range" min="0" max="1" step="0.05" value={stability} onChange={(event) => { const value = event.target.valueAsNumber; setStability(value); onBrushPreferences?.({ stability: value }) }} /></label>
+              <label>手动平滑 <output>{Math.round(stability * 100)}%</output><input aria-label="笔迹平滑" type="range" min="0" max="1" step="0.05" value={stability} title="调整时切换为手动平滑" onChange={(event) => { const value = event.target.valueAsNumber; setStability(value); onBrushPreferences?.({ stability: value, inkFollow: null }) }} /></label>
+              <button type="button" aria-pressed={preferences.inkFollow === 100} title="将速度自适应设为最跟手" onClick={() => { setStability(0); onBrushPreferences?.({ stability: 0, inkFollow: 100 }) }}>跟笔优先</button>
               <label>压感曲线 <output>{pressureCurve < 0.95 ? '偏软' : pressureCurve > 1.05 ? '偏硬' : '线性'}</output><input aria-label="压感曲线" type="range" min="0.5" max="2" step="0.05" value={pressureCurve} onChange={(event) => { const value = event.target.valueAsNumber; setPressureCurve(value); onBrushPreferences?.({ pressureCurve: value }) }} /></label>
               <svg viewBox="0 0 204 55" aria-label="压感曲线预览"><path d="M2 53L202 2" stroke="#d6cedf" strokeDasharray="3 3" /><polyline points={Array.from({ length: 21 }, (_, index) => `${2 + index * 10},${53 - Math.pow(index / 20, pressureCurve) * 51}`).join(' ')} fill="none" stroke="#6c52b7" strokeWidth="2" /></svg>
               <button type="button" onClick={() => { chooseToolOption(); setInkComparisonOpen(true) }}>笔迹对照</button>
             </div>
           ) : toolPanel.kind === 'eraser' ? (
             <div className="editor-eraser-settings">
+              <div className="editor-eraser-modes" role="group" aria-label="擦除方式">
+                {(['segment', 'stroke'] as const).map((mode) => (
+                  <button key={mode} type="button" aria-pressed={eraserMode === mode} onClick={() => {
+                    if (onBrushPreferences) onBrushPreferences({ eraserMode: mode })
+                    else setLocalEraserMode(mode)
+                  }}>{mode === 'segment' ? '局部擦除' : '按笔画擦除'}</button>
+                ))}
+              </div>
               <div className="editor-eraser-options">
                 {[12, 24, 40].map((diameter) => (
                   <button key={diameter} type="button" aria-pressed={eraserSize === diameter} onClick={() => { setEraserSize(diameter); chooseToolOption() }}>

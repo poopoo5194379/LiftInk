@@ -11,6 +11,7 @@ export type InkTrace = {
   straightened?: boolean
   screenScale: number
   stylus: boolean
+  follow?: number
   brush: StrokeBrush
 }
 
@@ -32,6 +33,7 @@ export function parseInkTrace(source: string): InkTrace {
       (trace.release !== undefined && !isSample(trace.release)) ||
       (trace.straightened !== undefined && typeof trace.straightened !== 'boolean') ||
       typeof trace.stylus !== 'boolean' || !Number.isFinite(trace.screenScale) ||
+      (trace.follow !== undefined && (!Number.isFinite(trace.follow) || trace.follow < 0 || trace.follow > 100)) ||
       trace.screenScale <= 0 || trace.screenScale > 10 ||
       !brush || brush.brush !== 'pen' || !Number.isFinite(brush.width) || brush.width <= 0 || brush.width > 100 ||
       (brush.penStyle !== undefined && !Object.hasOwn(penStyles, brush.penStyle)) ||
@@ -48,6 +50,7 @@ export function parseInkTrace(source: string): InkTrace {
     straightened: trace.straightened,
     screenScale: trace.screenScale,
     stylus: trace.stylus,
+    follow: trace.follow,
     brush: {
       brush: 'pen',
       width: brush.width,
@@ -61,7 +64,7 @@ export function parseInkTrace(source: string): InkTrace {
 
 export function replayInkTrace(trace: InkTrace): InkPoint[] {
   const [first, ...moves] = trace.samples
-  const input = new InkInput(first, trace.screenScale, trace.brush.stability ?? 0, trace.stylus)
+  const input = new InkInput(first, trace.screenScale, trace.brush.stability ?? 0, trace.stylus, trace.follow)
   for (const point of moves) input.add(point)
   const points = input.finish(trace.release)
   return trace.straightened ? straightLinePoints(points) : points

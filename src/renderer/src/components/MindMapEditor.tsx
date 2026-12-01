@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, GitBranchPlus, Minus, Plus, Trash2 } from 'lucide-react'
 import type { MindMapNode } from '../../../shared/editor'
+import { shortcutFromEvent, shortcutLabel } from '../editor/shortcuts'
 
 const nodeWidth = 156
 const rowHeight = 58
@@ -47,8 +48,8 @@ function layout(nodes: MindMapNode[]): { width: number; height: number; position
   return { width, height, positions: positions.map((item) => ({ ...item, x: item.x + width / 2, y: item.y + height / 2 })) }
 }
 
-export default function MindMapEditor({ nodes, onChange }: {
-  nodes: MindMapNode[]; onChange: (nodes: MindMapNode[]) => void
+export default function MindMapEditor({ nodes, onChange, panKey }: {
+  nodes: MindMapNode[]; onChange: (nodes: MindMapNode[]) => void; panKey: string
 }): React.JSX.Element {
   const root = nodes[0]
   const [selectedId, setSelectedId] = useState(root.id)
@@ -92,10 +93,9 @@ export default function MindMapEditor({ nodes, onChange }: {
         setCamera((current) => zoomAt(current, current.zoom * Math.exp(-event.deltaY * step / 550), x, y))
       } else setCamera((current) => ({ ...current, x: current.x - event.deltaX * step, y: current.y - event.deltaY * step }))
     }
-    const isSpace = (event: KeyboardEvent): boolean => event.code === 'Space' || event.key === ' '
     const keyDown = (event: KeyboardEvent): void => {
       const target = event.target instanceof Element ? event.target : null
-      if (!isSpace(event) || event.isComposing || target?.closest('input, textarea, select, [contenteditable="true"]')) return
+      if (event.defaultPrevented || shortcutFromEvent(event) !== panKey || target?.closest('input, textarea, select, [contenteditable="true"]')) return
       if (view.contains(target) || view.matches(':hover') || target === document.body) event.preventDefault()
       space.current = true
       setSpaceDown(true)
@@ -106,7 +106,7 @@ export default function MindMapEditor({ nodes, onChange }: {
       setSpaceDown(false)
       setPanning(false)
     }
-    const keyUp = (event: KeyboardEvent): void => { if (isSpace(event)) release() }
+    const keyUp = (event: KeyboardEvent): void => { if (event.code === panKey) release() }
     view.addEventListener('wheel', wheel, { passive: false })
     window.addEventListener('keydown', keyDown)
     window.addEventListener('keyup', keyUp)
@@ -117,7 +117,7 @@ export default function MindMapEditor({ nodes, onChange }: {
       window.removeEventListener('keyup', keyUp)
       window.removeEventListener('blur', release)
     }
-  }, [])
+  }, [panKey])
 
   const endPan = (event: React.PointerEvent<HTMLDivElement>): void => {
     if (pan.current?.id !== event.pointerId) return
@@ -225,6 +225,6 @@ export default function MindMapEditor({ nodes, onChange }: {
         </div>
       </div>
     </div>
-    <p className="canvas-hint">Ctrl + 滚轮缩放 · 空格 + 拖动平移 · Tab 子主题 · Enter 同级 · F2 编辑</p>
+    <p className="canvas-hint">Ctrl + 滚轮缩放 · {shortcutLabel(panKey)} + 拖动平移 · Tab 子主题 · Enter 同级 · F2 编辑</p>
   </div>
 }

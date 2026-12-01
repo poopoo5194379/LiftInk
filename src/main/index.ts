@@ -11,7 +11,7 @@ import { NoteStore, replaceAtomic, validDocument, validNoteId, validNoteRecord }
 import { loadNativePdfText, loadPdfOcr, recognizeInk, recognizePdfPage, saveNativePdfText, savePdfOcr } from './pdfOcr'
 import { copyVault, createVault, independentParent, loadVaultSettings, readVault, saveVaultSettings, seedVault, verifyVault } from './vault'
 import type { VaultOperation } from '../shared/vault'
-import { checkReleaseUpdate, downloadRelease } from './releaseUpdates'
+import { checkReleaseUpdate, downloadRelease, isPortable, openReleasePage } from './releaseUpdates'
 
 const assetIdPattern = /^[a-f0-9]{64}\.(png|jpg|webp)$/
 const mediaIdPattern = /^[a-f0-9]{64}\.(pdf|webm)$/
@@ -497,19 +497,24 @@ if (hasInstanceLock) void app.whenReady().then(async () => {
   })
   ipcMain.handle('liftink:app-diagnostics', (): AppDiagnostics => ({
     version: app.getVersion(), electron: process.versions.electron, chromium: process.versions.chrome,
-    platform: process.platform, arch: process.arch, gpu: app.getGPUFeatureStatus().gpu_compositing
+    platform: process.platform, arch: process.arch, gpu: app.getGPUFeatureStatus().gpu_compositing, portable: isPortable()
   }))
   ipcMain.handle('liftink:check-release-update', (event) => {
     if (event.sender !== primaryWindow?.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('请在主窗口检查更新')
     return checkReleaseUpdate(app.getVersion())
   })
-  ipcMain.handle('liftink:download-release', (event, version: unknown) => {
+  ipcMain.handle('liftink:download-release', (event, version: unknown, portable: unknown) => {
     if (event.sender !== primaryWindow?.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('请在主窗口下载更新')
-    return downloadRelease(version)
+    return downloadRelease(version, portable)
+  })
+  ipcMain.handle('liftink:open-release-page', (event) => {
+    if (event.sender !== primaryWindow?.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('请在主窗口打开发布页')
+    return openReleasePage()
   })
   ipcMain.handle('liftink:validate-note-record', (_event, note: unknown) => validNoteRecord(note))
   handleVault('liftink:clean-assets', (_event, ids: unknown) => noteStore.cleanAssets(ids))
   handleVault('liftink:sweep-trash', () => noteStore.sweepTrash())
+  handleVault('liftink:empty-trash', (_event, ids: unknown) => noteStore.emptyTrash(ids))
   ipcMain.handle('liftink:notify-agenda', (event, title: unknown, due: unknown) => {
     if (event.sender !== primaryWindow?.webContents || typeof title !== 'string' || !title.trim() || title.length > 100 ||
         typeof due !== 'number' || !Number.isFinite(due) || Math.abs(Date.now() - due) > 90_000 || !Notification.isSupported()) return false

@@ -1,4 +1,5 @@
 import type { NotePage, PenStyle } from '../../../shared/editor'
+import type { ShortcutOverrides } from './shortcuts'
 
 export const preferenceDefaults = {
   startup: 'home' as 'home' | 'workspace',
@@ -11,6 +12,9 @@ export const preferenceDefaults = {
   rememberSidebar: true,
   fileLayout: 'list' as 'list' | 'grid',
   stability: 0.35,
+  inkFollow: 65 as number | null,
+  shortcuts: {} as ShortcutOverrides,
+  eraserMode: 'segment' as 'segment' | 'stroke',
   pressureCurve: 1,
   pressure: true,
   penStyle: 'fountain' as PenStyle,

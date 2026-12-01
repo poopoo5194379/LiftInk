@@ -6,6 +6,7 @@ import type { MindMapNode, NoteRecord } from '../../../shared/editor'
 import { useNoteFocus, type FocusReporter } from '../editor/useNoteFocus'
 import { imageAccept } from '../editor/imageAsset'
 import MindMapEditor from './MindMapEditor'
+import { shortcutFor, type ShortcutOverrides } from '../editor/shortcuts'
 
 export type QuickKind = 'voice' | 'import' | 'mindmap' | 'whiteboard'
 export type QuickDraft = NonNullable<NoteRecord['draft']>
@@ -19,7 +20,8 @@ export default function QuickWorkspaceView({
   onImport,
   onFocusTime,
   active = true,
-  onActivate
+  onActivate,
+  shortcuts = {}
 }: {
   kind: QuickKind
   initialNote?: Pick<NoteRecord, 'id' | 'title' | 'draft' | 'focusByDay'>
@@ -33,6 +35,7 @@ export default function QuickWorkspaceView({
   onFocusTime?: FocusReporter
   active?: boolean
   onActivate?: () => void
+  shortcuts?: ShortcutOverrides
   importBusy: boolean
   onImport: (files: File[]) => void
 }): React.JSX.Element {
@@ -193,7 +196,7 @@ export default function QuickWorkspaceView({
               </label>
             </div>
           ) : kind === 'mindmap' ? (
-            <MindMapEditor nodes={mindMap} onChange={(nodes) => updateDraft({ mindMap: nodes, nodes: nodes.map((node) => node.label) })} />
+            <MindMapEditor nodes={mindMap} panKey={shortcutFor(shortcuts, 'pan')} onChange={(nodes) => updateDraft({ mindMap: nodes, nodes: nodes.map((node) => node.label) })} />
           ) : (
             <div className="whiteboard-workspace">
               <div className="canvas-actions">

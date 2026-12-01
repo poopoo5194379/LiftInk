@@ -36,6 +36,7 @@
 .editor-eraser-options { display: grid; gap: 5px; }
 .editor-color-options { grid-template-columns: repeat(4, 1fr); }
 .editor-eraser-options { grid-template-columns: repeat(3, 1fr) 1.5fr; }
+.editor-eraser-modes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
 .editor-eraser-settings { display: grid; gap: 10px; }
 .editor-eraser-settings input[type='number'] { width: 92px; }
 .editor-tool-popover button {
@@ -478,9 +479,22 @@
 .markdown-paper .tiptap :is(pre, code) { background: #f2eff8; border-radius: 4px; padding: 0.15em 0.3em; }
 .markdown-image { display: flex; align-items: center; gap: 6px; margin: 12px 0; }
 .markdown-image-handle { display: grid; place-items: center; flex: none; width: 22px; height: 29px; color: #7c6c92; cursor: grab; }
-.markdown-image-select { min-width: 0; display: block; border: 1px solid transparent; border-radius: 6px; overflow: hidden; }
+.markdown-image-frame { position: relative; min-width: 0; max-width: calc(100% - 28px); }
+.markdown-image-select { min-width: 0; max-width: 100%; display: block; border: 1px solid transparent; border-radius: 6px; overflow: hidden; }
 .markdown-image-select img { display: block; width: auto; height: auto; max-width: 100%; max-height: 560px; object-fit: contain; }
 .markdown-image.selected .markdown-image-select { border-color: #8067be; outline: 2px solid #cdbbe9; }
+.markdown-image-resize {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 12px;
+  height: 12px;
+  border: 1px solid white;
+  border-radius: 3px;
+  background: #7560d0;
+  cursor: nwse-resize;
+  touch-action: none;
+}
 .pdf-selectable-text {
   position: absolute;
   z-index: 4;

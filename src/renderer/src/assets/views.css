@@ -168,6 +168,10 @@
   align-items: end;
   margin: 22px 0;
 }
+.trash-heading-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 14px; }
+.trash-heading-actions span { color: var(--text-muted, #6d627b); font-size: 13px; white-space: nowrap; }
+.trash-heading-actions button:disabled { opacity: 0.55; cursor: default; }
+.dialog-options .trash-confirm-delete { background: #9d364d; color: #fff; }
 .recent-page-heading h1 {
   margin: 0 0 4px;
   font-size: 24px;

@@ -29,7 +29,8 @@ declare global {
       writeLibraryBackup: (data: string) => Promise<string>
       appDiagnostics: () => Promise<AppDiagnostics>
       checkReleaseUpdate: () => Promise<ReleaseUpdate | null>
-      downloadRelease: (version: string) => Promise<void>
+      downloadRelease: (version: string, portable?: boolean) => Promise<void>
+      openReleasePage: () => Promise<void>
       notifyAgenda: (title: string, due: number) => Promise<boolean>
       takeOpenedPdf: () => Promise<OpenedPdf | null>
       onPdfOpenAvailable: (callback: () => void) => () => void
@@ -38,6 +39,7 @@ declare global {
       validateNoteRecord: (note: NoteRecord) => Promise<boolean>
       cleanAssets: (ids: string[]) => Promise<{ count: number; bytes: number }>
       sweepTrash: () => Promise<string[]>
+      emptyTrash: (ids: string[]) => Promise<{ removed: string[]; failed: string[] }>
       saveNoteIndex: (notes: NoteRecord[]) => Promise<void>
       initializeNote: (note: NoteRecord, initial?: NoteDocument) => Promise<void>
       loadDocument: (id: string) => Promise<StorageLoad<NoteDocument>>

@@ -1,17 +1,21 @@
-import { useRef, useState } from 'react'
-import { InkInput } from '../editor/inkInput'
+import { useEffect, useRef, useState } from 'react'
+import { InkInput, inkMoveEvents, predictedInkEvent, type InkSample } from '../editor/inkInput'
 import { strokePath } from '../editor/ink'
 import type { Preferences } from '../editor/preferences'
 
 export default function WritingTestPad({ preferences }: { preferences: Preferences }): React.JSX.Element {
-  const drag = useRef<{ id: number; input: InkInput; stylus: boolean } | null>(null)
+  const drag = useRef<{ id: number; input: InkInput; stylus: boolean; bounds: DOMRect; predicted?: InkSample } | null>(null)
+  const frame = useRef(0)
+  const predictionTimer = useRef(0)
   const [committed, setCommitted] = useState<string[]>([])
   const [preview, setPreview] = useState('')
   const [input, setInput] = useState({ type: '', pressure: 0, buttons: 0 })
-  const sample = (event: React.PointerEvent<SVGSVGElement>, stylus: boolean): { x: number; y: number; pressure: number; time: number } => {
-    const bounds = event.currentTarget.getBoundingClientRect()
-    return { x: event.clientX - bounds.left, y: event.clientY - bounds.top, pressure: stylus ? event.pressure : 0.5, time: event.timeStamp }
-  }
+  useEffect(() => () => {
+    window.cancelAnimationFrame(frame.current)
+    window.clearTimeout(predictionTimer.current)
+  }, [])
+  const sample = (event: PointerEvent, bounds: DOMRect, stylus: boolean): InkSample =>
+    ({ x: event.clientX - bounds.left, y: event.clientY - bounds.top, pressure: stylus ? event.pressure : 0.5, time: event.timeStamp })
   const renderPath = (points: ReturnType<InkInput['preview']>, stylus: boolean): string => strokePath(points, {
     brush: 'pen', width: preferences.penWidth, pressureSensitive: preferences.pressure, penStyle: preferences.penStyle,
     pressureCurve: preferences.pressureCurve, inkVersion: 3, pressureInput: stylus ? 'pen' : 'fixed'
@@ -20,7 +24,11 @@ export default function WritingTestPad({ preferences }: { preferences: Preferenc
     const current = drag.current
     if (!current || current.id !== event.pointerId) return
     drag.current = null
-    setCommitted((items) => [...items.slice(-99), renderPath(current.input.finish(cancelled ? undefined : sample(event, current.stylus)), current.stylus)])
+    window.cancelAnimationFrame(frame.current)
+    window.clearTimeout(predictionTimer.current)
+    frame.current = 0
+    const release = cancelled ? undefined : sample(event.nativeEvent, current.bounds, current.stylus)
+    setCommitted((items) => [...items.slice(-99), renderPath(current.input.finish(release), current.stylus)])
     setPreview('')
     setInput({ type: event.pointerType, pressure: 0, buttons: 0 })
   }
@@ -31,15 +39,36 @@ export default function WritingTestPad({ preferences }: { preferences: Preferenc
           (preferences.ignoreTouch && event.pointerType === 'touch')) return
       event.currentTarget.setPointerCapture(event.pointerId)
       const stylus = event.pointerType === 'pen' && preferences.device !== 'mouse'
-      const input = new InkInput(sample(event, stylus), 1, preferences.stability, stylus)
-      drag.current = { id: event.pointerId, input, stylus }
+      const bounds = event.currentTarget.getBoundingClientRect()
+      const input = new InkInput(sample(event.nativeEvent, bounds, stylus), 1, preferences.stability, stylus, preferences.inkFollow)
+      drag.current = { id: event.pointerId, input, stylus, bounds }
       setPreview(renderPath(input.preview(), stylus))
     }} onPointerMove={(event) => {
-      setInput({ type: event.pointerType, pressure: event.pressure, buttons: event.buttons })
+      const status = { type: event.pointerType, pressure: event.pressure, buttons: event.buttons }
       const current = drag.current
-      if (!current || current.id !== event.pointerId) return
-      current.input.add(sample(event, current.stylus))
-      setPreview(renderPath(current.input.preview(), current.stylus))
+      if (!current || current.id !== event.pointerId) {
+        setInput(status)
+        return
+      }
+      for (const move of inkMoveEvents(event.nativeEvent)) {
+        if (current.stylus && move.pressure === 0 && move.buttons === 0) continue
+        current.input.add(sample(move, current.bounds, current.stylus))
+      }
+      const predicted = predictedInkEvent(event.nativeEvent, current.input.predictionHorizon)
+      current.predicted = predicted && sample(predicted, current.bounds, current.stylus)
+      if (current.predicted) {
+        window.clearTimeout(predictionTimer.current)
+        predictionTimer.current = window.setTimeout(() => {
+          current.predicted = undefined
+          if (drag.current === current && !frame.current) setPreview(renderPath(current.input.preview(), current.stylus))
+        }, current.input.predictionHorizon + 20)
+      }
+      if (!frame.current) frame.current = window.requestAnimationFrame(() => {
+        frame.current = 0
+        if (drag.current !== current) return
+        setInput(status)
+        setPreview(renderPath(current.input.preview(current.predicted), current.stylus))
+      })
     }} onPointerUp={finish} onLostPointerCapture={(event) => finish(event, true)}>
       {committed.map((path, index) => <path key={index} fill="currentColor" d={path} />)}
       {preview && <path fill="currentColor" d={preview} />}

@@ -25,7 +25,8 @@ contextBridge.exposeInMainWorld('liftInk', {
   writeLibraryBackup: (data: string): Promise<string> => ipcRenderer.invoke('liftink:write-library-backup', data),
   appDiagnostics: (): Promise<AppDiagnostics> => ipcRenderer.invoke('liftink:app-diagnostics'),
   checkReleaseUpdate: (): Promise<ReleaseUpdate | null> => ipcRenderer.invoke('liftink:check-release-update'),
-  downloadRelease: (version: string): Promise<void> => ipcRenderer.invoke('liftink:download-release', version),
+  downloadRelease: (version: string, portable?: boolean): Promise<void> => ipcRenderer.invoke('liftink:download-release', version, portable),
+  openReleasePage: (): Promise<void> => ipcRenderer.invoke('liftink:open-release-page'),
   notifyAgenda: (title: string, due: number): Promise<boolean> => ipcRenderer.invoke('liftink:notify-agenda', title, due),
   takeOpenedPdf: (): Promise<OpenedPdf | null> => ipcRenderer.invoke('liftink:take-opened-pdf'),
   onPdfOpenAvailable: (callback: () => void): (() => void) => {
@@ -40,6 +41,7 @@ contextBridge.exposeInMainWorld('liftInk', {
   validateNoteRecord: (note: NoteRecord): Promise<boolean> => ipcRenderer.invoke('liftink:validate-note-record', note),
   cleanAssets: (ids: string[]) => ipcRenderer.invoke('liftink:clean-assets', ids),
   sweepTrash: (): Promise<string[]> => ipcRenderer.invoke('liftink:sweep-trash'),
+  emptyTrash: (ids: string[]): Promise<{ removed: string[]; failed: string[] }> => ipcRenderer.invoke('liftink:empty-trash', ids),
   saveNoteIndex: (notes: NoteRecord[]): Promise<void> =>
     ipcRenderer.invoke('liftink:save-note-index', notes),
   initializeNote: (note: NoteRecord, initial?: NoteDocument): Promise<void> =>

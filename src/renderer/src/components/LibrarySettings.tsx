@@ -6,6 +6,7 @@ import { accentColors, type Preferences } from '../editor/preferences'
 import { penStyles } from '../editor/ink'
 import WritingTestPad from './WritingTestPad'
 import VersionUpdates from './VersionUpdates'
+import ShortcutSettings from './ShortcutSettings'
 
 export type LocalProfile = { name: string; reminders: boolean }
 
@@ -13,7 +14,7 @@ export type SettingsSection = 'general' | 'appearance' | 'writing' | 'devices' |
 const sections = [
   ['general', '通用', '启动、语言、默认行为', SlidersHorizontal],
   ['appearance', '外观', '主题、颜色、界面大小', Palette],
-  ['writing', '书写体验', '笔迹平滑、压感、笔刷', PenLine],
+  ['writing', '书写体验', '跟笔优化、压感、笔刷', PenLine],
   ['devices', '输入设备', '数位板、手写笔、触控', TabletSmartphone],
   ['canvas', '画布与笔记', '纸张、页面、导航方式', Notebook],
   ['files', '文件与备份', '存储、自动保存、恢复', FolderSync],
@@ -23,13 +24,6 @@ const sections = [
 ] as const
 
 const onMac = navigator.platform.toLowerCase().includes('mac')
-const modifier = onMac ? '⌘' : 'Ctrl'
-const shortcuts = [
-  ['文件', [['新建笔记', `${modifier} + N`], ['导入文件', `${modifier} + O`], ['全局搜索', `${modifier} + K`]]],
-  ['编辑', [['保存', `${modifier} + S`], ['撤销', `${modifier} + Z`], ['重做', `${modifier} + Shift + Z`], ['删除选区', 'Delete']]],
-  ['书写工具', [['钢笔', 'P'], ['橡皮擦', 'E'], ['抓手', 'H'], ['套索与选择', 'L / V'], ['临时平移', 'Space']]],
-  ['画布', [['适合页面', `${modifier} + 0`], ['全屏笔记', 'F11'], ['退出全屏', 'Esc'], ['查找 PDF 原文', `${modifier} + F`]]]
-] as const
 
 function Choice<T extends string>({ label, value, options, onChange }: {
   label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void
@@ -73,7 +67,6 @@ export default function LibrarySettings({ profile, onProfile, folders, onFolder,
   const [diagnostics, setDiagnostics] = useState<AppDiagnostics | null>(null)
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
   const [resetConfirm, setResetConfirm] = useState(false)
-  const [shortcutSearch, setShortcutSearch] = useState('')
   const p = preferences
   const [source, setSource] = useState('')
   const [name, setName] = useState('')
@@ -178,9 +171,15 @@ export default function LibrarySettings({ profile, onProfile, folders, onFolder,
       </section>}
       {section === 'writing' && <section className="glass library-setting">
         <h2>书写体验</h2>
+        <h3>跟笔优化</h3>
+        <Toggle label="速度自适应" checked={p.inkFollow !== null} onChange={(enabled) => onPreferences({ inkFollow: enabled ? 65 : null })} />
+        {p.inkFollow !== null && <label className="preference-row">跟笔强度 <span>更稳
+          <input aria-label="跟笔强度" type="range" min={0} max={100} step={5} value={p.inkFollow}
+            onChange={(event) => onPreferences({ inkFollow: event.target.valueAsNumber })} /> {p.inkFollow}% · 更跟手</span></label>}
+        <p>慢写时抑制抖动，快写时减少平滑造成的拖尾。可在下方试写，调到适合你的笔和屏幕。</p>
         <h3>笔迹表现</h3>
-        <label className="preference-row">笔迹平滑 <span>原始 <input type="range" min={0} max={1} step={0.05} value={p.stability} onChange={(event) => onPreferences({ stability: event.target.valueAsNumber })} /> {Math.round(p.stability * 100)}% · 更稳定</span></label>
-        <p>平滑程度越高，线条通常越稳定，也可能增加跟笔延迟。</p>
+        <label className="preference-row">笔迹平滑 <span>原始 <input type="range" min={0} max={1} step={0.05} disabled={p.inkFollow !== null} value={p.stability} onChange={(event) => onPreferences({ stability: event.target.valueAsNumber })} /> {Math.round(p.stability * 100)}% · 更稳定</span></label>
+        {p.inkFollow !== null && <p>关闭速度自适应后，可以用「笔迹平滑」手动调节。</p>}
         <h3>压感调节</h3>
         <Choice label="压感响应" value={p.pressureCurve < 0.9 ? 'soft' : p.pressureCurve > 1.1 ? 'hard' : 'standard'} options={[[ 'soft', '轻柔' ], [ 'standard', '标准' ], [ 'hard', '硬朗' ]]} onChange={(value) => onPreferences({ pressureCurve: { soft: 0.65, standard: 1, hard: 1.5 }[value] })} />
         <Toggle label="笔迹粗细随压力变化" checked={p.pressure} onChange={(pressure) => onPreferences({ pressure })} />
@@ -259,13 +258,7 @@ export default function LibrarySettings({ profile, onProfile, folders, onFolder,
           </div>}
         </form>
       </div>}
-      {section === 'shortcuts' && <section className="glass library-setting">
-        <h2>快捷键</h2><label className="form-field">搜索快捷键<input value={shortcutSearch} onChange={(event) => setShortcutSearch(event.target.value)} /></label>
-        {shortcuts.map(([group, entries]) => {
-          const matching = entries.filter(([action, key]) => `${group} ${action} ${key}`.toLowerCase().includes(shortcutSearch.trim().toLowerCase()))
-          return matching.length > 0 && <section key={group}><h3>{group}</h3>{matching.map(([action, key]) => <div key={action} className="preference-row"><span>{action}</span><kbd>{key}</kbd></div>)}</section>
-        })}
-      </section>}
+      {section === 'shortcuts' && <ShortcutSettings overrides={p.shortcuts} onChange={(shortcuts) => onPreferences({ shortcuts })} />}
       {section === 'updates' && <VersionUpdates diagnostics={diagnostics} />}
       {section === 'about' && <section className="glass library-setting">
         <h2>关于与诊断</h2><p>LiftInk {diagnostics?.version}</p>

@@ -7,6 +7,26 @@ export function distanceToSegment(x: number, y: number, a: InkPoint, b: InkPoint
   return Math.hypot(x - a.x - t * dx, y - a.y - t * dy)
 }
 
+export function inkTouchesEraser(points: InkPoint[], from: InkPoint, to: InkPoint, radius: number): boolean {
+  return points.some((point, index) => {
+    if (distanceToSegment(point.x, point.y, from, to) <= radius) return true
+    const previous = points[index - 1]
+    if (!previous) return false
+    if (distanceToSegment(from.x, from.y, previous, point) <= radius ||
+        distanceToSegment(to.x, to.y, previous, point) <= radius) return true
+
+    // Two segments can cross even when all four endpoints are outside the eraser.
+    const dx = point.x - previous.x, dy = point.y - previous.y
+    const ex = to.x - from.x, ey = to.y - from.y
+    const determinant = dx * ey - dy * ex
+    if (!determinant) return false
+    const offsetX = from.x - previous.x, offsetY = from.y - previous.y
+    const inkCrossing = (offsetX * ey - offsetY * ex) / determinant
+    const eraserCrossing = (offsetX * dy - offsetY * dx) / determinant
+    return inkCrossing >= 0 && inkCrossing <= 1 && eraserCrossing >= 0 && eraserCrossing <= 1
+  })
+}
+
 export function splitInk(stroke: InkElement, eraser: InkPoint[], radius: number): InkElement[] {
   if (!eraser.length) return [stroke]
   const fragments: InkPoint[][] = []

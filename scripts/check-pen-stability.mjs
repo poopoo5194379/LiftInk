@@ -9,7 +9,7 @@ const app = await electron.launch({ args: ['.'], env: { ...process.env, LIFTINK_
 try {
   const page = await app.firstWindow()
   await page.getByRole('button', { name: '新建笔记' }).click()
-  const canvas = page.getByLabel('笔记画布')
+  const canvas = page.getByLabel('笔记画布').first()
   await canvas.waitFor()
   await canvas.evaluate((element) => Promise.all(
     element.closest('main').getAnimations().map((animation) => animation.finished)

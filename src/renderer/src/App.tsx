@@ -28,6 +28,7 @@ import PenInputPocView from './components/PenInputPocView'
 import NoteFileIcon from './components/NoteFileIcon'
 import liftInkMark from './assets/liftink-mark.svg'
 import { accentColors, legacyBrushPreferences, preferenceDefaults, preferenceKey, type Preferences } from './editor/preferences'
+import { shortcutFor, shortcutFromEvent, shortcutLabel } from './editor/shortcuts'
 import { isVaultSetting, type VaultOperation } from '../../shared/vault'
 import { flushVaultSettings, getVaultSetting, getVaultSettingEntries, setVaultSetting } from './editor/vaultSettings'
 import {
@@ -193,6 +194,9 @@ function App(): React.JSX.Element {
   const [homeDropActive, setHomeDropActive] = useState(false)
   const [pdfImportStatus, setPdfImportStatus] = useState('')
   const [trashUndoId, setTrashUndoId] = useState<string | null>(null)
+  const [trashToEmpty, setTrashToEmpty] = useState<string[] | null>(null)
+  const [emptyingTrash, setEmptyingTrash] = useState(false)
+  const trashedNotes = useMemo(() => notes.filter((note) => note.trashed), [notes])
   const [indexSaveError, setIndexSaveError] = useState(false)
   const [indexLoadError, setIndexLoadError] = useState(false)
   const [showAllGoals, setShowAllGoals] = useState(false)
@@ -706,8 +710,12 @@ function App(): React.JSX.Element {
   }, [notesReady, screen])
   useEffect(() => {
     const handler = (e: KeyboardEvent): void => {
-      if (vaultBusy) return
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !e.isComposing) {
+      if (vaultBusy || e.defaultPrevented || e.repeat) return
+      const key = shortcutFromEvent(e)
+      const target = e.target instanceof Element ? e.target : null
+      if (!key || target?.closest('[role="dialog"], [role="alertdialog"]') ||
+          (!key.includes('+') && target?.closest('input,textarea,select,[contenteditable="true"]'))) return
+      if (key === shortcutFor(preferences.shortcuts, 'search')) {
         e.preventDefault()
         if (screen === 'home') {
           document.querySelector<HTMLInputElement>('.search-box input')?.focus()
@@ -717,19 +725,17 @@ function App(): React.JSX.Element {
           setGlobalSearchOpen(true)
           setSearchOpen(true)
         }
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n') {
+      } else if (key === shortcutFor(preferences.shortcuts, 'newNote')) {
         e.preventDefault()
         createNote()
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'o') {
+      } else if (key === shortcutFor(preferences.shortcuts, 'importFile')) {
         e.preventDefault()
         openFileInput.current?.click()
       }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [createNote, globalSearchOpen, screen, vaultBusy])
+  }, [createNote, globalSearchOpen, screen, vaultBusy, preferences.shortcuts])
   useEffect(() => {
     const closeSearch = (event: PointerEvent): void => {
       if (!(event.target as HTMLElement).closest('.search-wrap')) setSearchOpen(false)
@@ -799,11 +805,29 @@ function App(): React.JSX.Element {
     } else setNotes((current) => current.map((note) => note.id === id ? add(note) : note))
   }
   const restoreNote = (id: string): void => {
+    if (emptyingTrash) return
     const note = notes.find((entry) => entry.id === id)
     if (!note?.trashed || (note.trashedAt !== undefined && Date.now() - note.trashedAt >= TRASH_RETENTION_MS)) return
     updateNote(id, { trashed: false, trashedAt: undefined })
     setTrashUndoId((previous) => previous === id ? null : previous)
     setToast('已还原到原文件夹')
+  }
+  const emptyTrash = async (): Promise<void> => {
+    if (!trashToEmpty?.length || emptyingTrash) return
+    setEmptyingTrash(true)
+    try {
+      const { removed, failed } = await window.liftInk.emptyTrash(trashToEmpty)
+      const ids = new Set(removed)
+      setNotes((current) => current.filter((note) => !ids.has(note.id)))
+      setTrashUndoId((previous) => previous && ids.has(previous) ? null : previous)
+      setToast(failed.length ? `已删除 ${removed.length} 篇，${failed.length} 篇清理失败，可重试`
+        : removed.length ? `已永久删除 ${removed.length} 篇笔记` : '没有需要清空的笔记')
+    } catch {
+      setToast('清空回收站失败，请重试')
+    } finally {
+      setTrashToEmpty(null)
+      setEmptyingTrash(false)
+    }
   }
   const openNoteOperation = (note: Note, action: '重命名笔记' | '移动笔记'): void => {
     setOperationNoteId(note.id)
@@ -1183,7 +1207,7 @@ function App(): React.JSX.Element {
               : undefined
           }
         />
-        <kbd>{navigator.platform.toLowerCase().includes('mac') ? '⌘' : 'Ctrl'} K</kbd>
+        <kbd>{shortcutLabel(shortcutFor(preferences.shortcuts, 'search'))}</kbd>
       </label>
       {searchOpen && !!query.trim() && (
         <div
@@ -1663,12 +1687,16 @@ function App(): React.JSX.Element {
           <section className="recent-page" aria-label="回收站">
             <div className="recent-page-heading">
               <div><h1>回收站</h1><p>移入 30 天后自动清除。到期前可还原到原文件夹。</p></div>
-              <span>{notes.filter((note) => note.trashed).length} 篇笔记</span>
+              <div className="trash-heading-actions">
+                <span>{trashedNotes.length} 篇笔记</span>
+                <button type="button" className="recent-create" disabled={!trashedNotes.length || emptyingTrash || indexSaveError || indexLoadError}
+                  onClick={() => setTrashToEmpty(trashedNotes.map((note) => note.id))}><Trash2 size={15} /> 清空回收站</button>
+              </div>
             </div>
             <div className="recent-file-list">
-              {notes.some((note) => note.trashed) ? (
+              {trashedNotes.length ? (
                 <ul className="trash-list">
-                  {notes.filter((note) => note.trashed).map((note) => (
+                  {trashedNotes.map((note) => (
                     <li className="trash-row" key={note.id}>
                       <span className="file-symbol"><NoteFileIcon kind={note.kind} /></span>
                       <span className="file-main">
@@ -1678,6 +1706,7 @@ function App(): React.JSX.Element {
                       </span>
                       <button
                         className="recent-create"
+                        disabled={emptyingTrash}
                         aria-label={`还原 ${note.title.trim() || '未命名笔记'}`}
                         onClick={() => restoreNote(note.id)}
                       >还原</button>
@@ -1792,6 +1821,7 @@ function App(): React.JSX.Element {
           <QuickWorkspaceView
             key={`${quickKind}:${activeNoteId ?? 'new'}`}
             kind={quickKind}
+            shortcuts={preferences.shortcuts}
             initialNote={activeNoteId ? notes.find((note) => note.id === activeNoteId) : undefined}
             onBack={() => {
               setScreen(quickReturn)
@@ -1828,7 +1858,7 @@ function App(): React.JSX.Element {
               const companion = notes.find((entry) => entry.id === id && !entry.trashed)
               if (!companion) return <p>来源笔记已不存在</p>
               const activation = { active: focusNoteId === id, onActivate: () => setFocusNoteId(id), onFocusTime: addFocusTime }
-              return companion.workspace ? <QuickWorkspaceView key={id} kind={companion.workspace} initialNote={companion}
+              return companion.workspace ? <QuickWorkspaceView key={id} kind={companion.workspace} initialNote={companion} shortcuts={preferences.shortcuts}
                 onBack={close} onSave={(title, kind, summary, draft) => saveQuickNote(title, kind, summary, draft, id, true)}
                 importBusy={false} onImport={() => undefined} {...activation} />
                 : <MarkdownNoteEditor key={id} note={companion} folders={folders} onBack={close}
@@ -2238,6 +2268,21 @@ function App(): React.JSX.Element {
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
+      <Dialog.Root open={trashToEmpty !== null} onOpenChange={(open) => {
+        if (!open && !emptyingTrash) setTrashToEmpty(null)
+      }}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="dialog-overlay" />
+          <Dialog.Content className="dialog-content" role="alertdialog">
+            <Dialog.Title>清空回收站？</Dialog.Title>
+            <Dialog.Description>将永久删除回收站中的 {trashToEmpty?.length ?? 0} 篇笔记。删除后无法还原。</Dialog.Description>
+            <div className="dialog-options">
+              <Dialog.Close asChild><button type="button" disabled={emptyingTrash}>取消</button></Dialog.Close>
+              <button type="button" className="trash-confirm-delete" disabled={emptyingTrash} onClick={() => void emptyTrash()}>{emptyingTrash ? '正在清空…' : '永久删除'}</button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
       <Dialog.Root open={vaultBusy}>
         <Dialog.Portal>
           <Dialog.Overlay className="dialog-overlay" />
@@ -2273,7 +2318,7 @@ function App(): React.JSX.Element {
             ? toast || '笔记目录保存失败'
             : pdfImportStatus || (trashUndoId ? '已移入回收站' : toast)}
           {trashUndoId && (
-            <button onClick={() => restoreNote(trashUndoId)}>撤销移入回收站</button>
+            <button disabled={emptyingTrash} onClick={() => restoreNote(trashUndoId)}>撤销移入回收站</button>
           )}
           {indexSaveError && (
             <button

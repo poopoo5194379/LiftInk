@@ -916,6 +916,8 @@
 .preference-row select, .preference-row input[type='number'] { max-width: 55%; padding: 5px 8px; border: 1px solid #d9cde4; border-radius: 6px; background: transparent; color: inherit; }
 .preference-row input[type='number'] { width: 73px; }
 .preference-row input { accent-color: var(--liftink-accent); vertical-align: middle; }
+.shortcut-binding { min-width: 90px; padding: 5px 10px; border: 1px solid #d9cde4; border-radius: 6px; color: inherit; }
+.shortcut-binding[aria-pressed='true'] { border-color: var(--liftink-accent); outline: 1px solid var(--liftink-accent); }
 .settings-colors { display: flex; gap: 9px; }
 .settings-colors button { width: 25px; height: 25px; border-radius: 50%; }
 .settings-colors button[aria-pressed='true'] { outline: 2px solid currentColor; outline-offset: 2px; }

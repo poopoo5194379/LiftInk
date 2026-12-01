@@ -200,7 +200,7 @@ export class NoteStore {
     await this.queues.get(path)?.catch(() => undefined)
   }
 
-  private enqueue(path: string, action: () => Promise<void>): Promise<void> {
+  private enqueue(path: string, action: () => Promise<void>, trackFailure = true): Promise<void> {
     const previous = this.queues.get(path) ?? Promise.resolve()
     const next = previous
       .catch(() => undefined)
@@ -210,7 +210,7 @@ export class NoteStore {
           this.errors.delete(path)
         },
         (error: unknown) => {
-          this.errors.set(path, error instanceof Error ? error : new Error(String(error)))
+          if (trackFailure) this.errors.set(path, error instanceof Error ? error : new Error(String(error)))
           throw error
         }
       )
@@ -325,44 +325,64 @@ export class NoteStore {
   }
 
   async sweepTrash(): Promise<string[]> {
+    return (await this.purgeTrash()).removed
+  }
+
+  async emptyTrash(ids: unknown): Promise<{ removed: string[]; failed: string[] }> {
+    if (!Array.isArray(ids) || ids.length > 10_000 || !ids.every(validNoteId))
+      throw new Error('回收站笔记清单无效')
+    return this.purgeTrash(new Set(ids))
+  }
+
+  private async purgeTrash(confirmedIds?: ReadonlySet<string>): Promise<{ removed: string[]; failed: string[] }> {
     const path = this.indexPath()
-    const expired: string[] = []
+    const removed: string[] = []
+    const failed: string[] = []
     await this.enqueue(path, async () => {
       const text = await readText(path)
+      if (text === null) return
       const index = decode(text, validIndex)
-      if (index === null || text === null) return
+      if (index === null) throw new Error('笔记目录损坏，无法清理回收站')
       const notes = Array.isArray(index) ? index : index.notes
       const now = Date.now()
       const next: NoteRecord[] = []
       let changed = false
       for (const note of notes) {
-        if (!note.trashed) next.push(note)
-        else if (note.trashedAt === undefined) {
+        if (!note.trashed || (confirmedIds && !confirmedIds.has(note.id))) next.push(note)
+        else if (!confirmedIds && note.trashedAt === undefined) {
           changed = true
           next.push({ ...note, trashedAt: now })
-        } else if (now - note.trashedAt < TRASH_RETENTION_MS) next.push(note)
+        } else if (!confirmedIds && note.trashedAt !== undefined && now - note.trashedAt < TRASH_RETENTION_MS) next.push(note)
         else {
           const documentPath = this.documentPath(note.id)
           this.purged.add(note.id)
-          await this.enqueue(documentPath, async () => {
-            // Remove the recovery copy first so an interrupted sweep can retry without
-            // making a deleted document appear as a recovered note.
-            for (const copy of [`${documentPath}.bak`, documentPath]) {
-              await unlink(copy).catch((error: NodeJS.ErrnoException) => {
-                if (error.code !== 'ENOENT') throw error
-              })
-            }
-          }).catch((error) => { this.purged.delete(note.id); throw error })
-          expired.push(note.id)
+          try {
+            await this.enqueue(documentPath, async () => {
+              // Remove the recovery copy before the primary document.
+              for (const copy of [`${documentPath}.bak`, documentPath]) {
+                await unlink(copy).catch((error: NodeJS.ErrnoException) => {
+                  if (error.code !== 'ENOENT') throw error
+                })
+              }
+            }, !confirmedIds)
+          } catch (error) {
+            this.purged.delete(note.id)
+            if (!confirmedIds) throw error
+            failed.push(note.id)
+            next.push(note)
+            continue
+          }
+          removed.push(note.id)
           changed = true
         }
       }
       if (changed) {
-        await replaceAtomic(`${path}.bak`, text)
-        await replaceAtomic(path, JSON.stringify({ version: 1, notes: next }))
+        const data = JSON.stringify({ version: 1, notes: next })
+        await replaceAtomic(`${path}.bak`, removed.length ? data : text)
+        await replaceAtomic(path, data)
       }
     })
-    return expired
+    return { removed, failed }
   }
 
   async cleanAssets(draftAssets: unknown): Promise<{ count: number; bytes: number }> {

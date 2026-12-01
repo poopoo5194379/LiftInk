@@ -11,8 +11,8 @@ export default function VersionUpdates({ diagnostics }: { diagnostics: AppDiagno
   const [downloadError, setDownloadError] = useState(false)
   const target = diagnostics && desktopRelease(diagnostics.platform, diagnostics.arch)
   const mac = diagnostics?.platform === 'darwin'
-  const installer = mac ? 'Mac 安装包' : 'Windows 安装包'
   const update = status.state === 'checked' && status.update.available ? status.update : null
+  const installer = mac ? 'Mac 安装包' : update?.portable ? 'Windows 单文件 EXE' : 'Windows 安装包'
 
   const check = async (): Promise<void> => {
     setStatus({ state: 'checking' })
@@ -25,10 +25,11 @@ export default function VersionUpdates({ diagnostics }: { diagnostics: AppDiagno
     }
   }
 
-  const download = async (version: string): Promise<void> => {
+  const openInBrowser = async (release?: ReleaseUpdate): Promise<void> => {
     setDownloadError(false)
     try {
-      await window.liftInk.downloadRelease(version)
+      if (release) await window.liftInk.downloadRelease(release.version, release.portable)
+      else await window.liftInk.openReleasePage()
     } catch {
       setDownloadError(true)
     }
@@ -41,18 +42,21 @@ export default function VersionUpdates({ diagnostics }: { diagnostics: AppDiagno
       ? 'GitHub 目前没有适合此系统的安装包。'
       : mac
         ? '从 GitHub 检查新版本。下载完成后，退出 LiftInk，再打开 DMG 并替换应用程序中的 LiftInk。'
-        : '从 GitHub 检查新版本。下载完成后，退出 LiftInk，再运行安装包。'}</p>
+        : (update?.portable ?? diagnostics?.portable)
+          ? '下载新 EXE 后，退出当前 LiftInk，再双击新 EXE。'
+          : '下载完成后，退出 LiftInk，再运行安装包。'}</p>
     <div className="library-setting-actions">
       <button disabled={!target || status.state === 'checking'} onClick={() => void check()}>
         {status.state === 'checking' ? '正在检查…' : '检查更新'}
       </button>
-      {update && <button onClick={() => void download(update.version)}>{`下载 ${installer}`}</button>}
+      {update && <button onClick={() => void openInBrowser(update)}>{`下载 ${installer}`}</button>}
+      <button onClick={() => void openInBrowser()}>打开 GitHub 发布页</button>
     </div>
     <p role="status">
       {status.state === 'checking' && '正在连接 GitHub…'}
       {status.state === 'checked' && (update ? `发现新版本 LiftInk ${update.version}` : '当前已是最新版本。')}
       {status.state === 'noInstaller' && 'GitHub 目前没有适合此系统的安装包。'}
-      {status.state === 'error' && '无法从 GitHub 检查更新，请稍后重试。'}
+      {status.state === 'error' && '无法连接 GitHub 更新服务。可在浏览器打开发布页查看和下载。'}
     </p>
     {downloadError && <p role="alert">无法打开浏览器，请重试。</p>}
   </section>

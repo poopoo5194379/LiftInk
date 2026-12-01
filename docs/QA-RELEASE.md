@@ -4,6 +4,8 @@
 
 ## 近期改动与验证记录
 
+12 月 1 日书写与编辑候选版加入整笔擦除、跟笔优先、粘贴后等比缩放和一键清空回收站。回归脚本分别覆盖 `check-eraser-and-dual-transfer.mjs`、`check-note-object-editing.mjs` 和 `check-trash-pdf-drop.mjs`。通过构建、Windows x64 解包内容核验和免安装 ZIP 完整性校验，并单独验证了整笔擦除命中、Markdown 粘贴后的选中，以及回收站部分删除失败后可重试、重开后笔记仍保持清除。当前执行环境限制了 NSIS 编译和桌面自动化，桌面操作与实笔跟手感待实测。
+
 1.0.2 发布了 macOS 13+ 的 Apple 芯片和 Intel 预览包。两个 GitHub macOS 运行器均通过 DMG 校验、应用签名校验、打包应用启动、⌘ 快捷键、PDF 打开事件、关闭重开和对应架构的更新下载测试。Mac 预览包使用临时签名，未提交 Apple 公证。测试未覆盖 Finder 冷启动、物理数位板或真实机器的首次安装。 [构建记录](https://github.com/poopoo5194379/LiftInk/actions/runs/45998896706) · [发布页](https://github.com/poopoo5194379/LiftInk/releases/tag/v1.0.2)
 
 1.0.1 在设置新增「版本更新」。`check-release-updates.mjs` 在源码运行版和 Windows 解包版通过了新版识别、版本号排序、无可用安装包、请求失败后重试和 GitHub 下载地址校验。配置 `LIFTINK_TEST_RELEASE_VERSION=1.0.1` 可查询公开 Release，复验新版发现和已是最新版两条路径。

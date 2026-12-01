@@ -28,12 +28,13 @@ erDiagram
 
 | 文件/对象 | 位置与核心字段 | 约束与迁移 |
 | --- | --- | --- |
-| `index.json` | `userData/liftink-data/index.json`，`{version:1,notes:NoteRecord[]}` | 可读旧数组格式；每次覆盖前写 `.bak`；索引最多 10000 条 |
+| `index.json` | `userData/liftink-data/index.json`，`{version:1,notes:NoteRecord[]}` | 可读旧数组格式；覆盖前写 `.bak`，清理回收站时备份也移除已清除的记录；索引最多 10000 条 |
 | `NoteRecord` | `id,title,originalTitle,date,tags,kind,folder,summary,favorite,workspace?,draft?,trashed?` | ID 为 1–96 位字母/数字/`_`/`-`；标签最多 100 个；`draft` 当前未作深层校验 |
 | `notes/{id}.json` | `NoteDocument`，含页、富文本、PDF 来源、录音及摘录引用 | `noteId` 与文件 ID 一致；至少 1 页、最多 300 页；写入上限约 4000 万字符 |
 | `NotePage` | `id,paper,elements[]`，可含尺寸、纸色、图层和书签 | `paper` 支持 `lines/grid/blank/dots`；旧页可以省略纸色和尺寸 |
 | `InkElement` | `kind=ink,id,color,width,points[{x,y,pressure}]` | 颜色 `#RRGGBB`；宽度大于 0、最多 100；点值需有限数 |
 | `ImageElement` | `kind=image,id,assetId,x,y,width,height` | 宽高大于 0 且各不超 20000；资源 ID 需符合哈希+扩展名 |
+| Markdown 图片节点 | `richText` 中的 `liftInkImage`，含 `assetId,alt,width?` | 宽度以像素保存，渲染时保留图片比例。旧节点按图片本身尺寸和正文可用空间显示 |
 | `assets/{hash}.{ext}` | 图片、PDF 原件、旧版录音字节 | 内容以 SHA-256 校验；原生备份仍支持旧音频。新版已移除录制和转写入口。 |
 | `liftink-vault.json` / `vault-settings.json` | 库 ID、文件格式版本、分区、标签、日程、目标、屏蔽词、速记草稿及最近备份时间 | 原应用的资料库级设置在首次打开默认库时从旧配置导入。设备偏好保留在应用配置。短暂待保存记录按库 ID 和路径隔离 |
 | Electron `userData/active-vault.json` | 本机当前资料库路径和库 ID | 切换前验证目录；选中的目录不可用时显示恢复入口 |
@@ -48,6 +49,7 @@ renderer 只能通过 `window.liftInk` 调用 preload。加载方法实际返回
 | 方法 | 输入 → 输出 | 主要规则 |
 | --- | --- | --- |
 | `loadNoteIndex()` / `saveNoteIndex(notes)` | 无 → `StorageLoad<NoteRecord[]>`；记录数组 → `void` | 校验、串行写、备份与恢复 |
+| `emptyTrash(ids)` | 用户确认的笔记 ID 数组 → `{removed,failed}` | 只清除指定且仍在回收站的笔记，移除文档及其本地恢复副本。失败的条目保留在回收站，可重试 |
 | `loadDocument(id)` / `saveDocument(document)` | 笔记 ID → `StorageLoad<NoteDocument>`；文档 → `void` | ID 与结构校验、大小限制 |
 | `storeImage(mime,base64)` / `loadImage(id)` | 图片数据 → `StoredImage`；资源 ID → `StoredImage` | MIME、签名、解码、尺寸与哈希校验 |
 | `storePdfSource(bytes)` / `readPdfSource(id)` | PDF 字节 → 内容 ID；内容 ID → PDF 字节 | 保留原 PDF；编辑器按页记录来源，导入上限 120 MB |
