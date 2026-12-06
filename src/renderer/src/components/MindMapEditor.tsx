@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, GitBranchPlus, Minus, Plus, Trash2 } from 'lucide-react'
 import type { MindMapNode } from '../../../shared/editor'
 import { shortcutFromEvent, shortcutLabel } from '../editor/shortcuts'
+import { readNoteView, saveNoteView } from '../editor/noteViewPosition'
 
 const nodeWidth = 156
 const rowHeight = 58
@@ -48,13 +49,20 @@ function layout(nodes: MindMapNode[]): { width: number; height: number; position
   return { width, height, positions: positions.map((item) => ({ ...item, x: item.x + width / 2, y: item.y + height / 2 })) }
 }
 
-export default function MindMapEditor({ nodes, onChange, panKey }: {
-  nodes: MindMapNode[]; onChange: (nodes: MindMapNode[]) => void; panKey: string
+export default function MindMapEditor({ nodes, onChange, panKey, noteId }: {
+  nodes: MindMapNode[]; onChange: (nodes: MindMapNode[]) => void; panKey: string; noteId?: string
 }): React.JSX.Element {
   const root = nodes[0]
   const [selectedId, setSelectedId] = useState(root.id)
   const [editing, setEditing] = useState<string | null>(null)
-  const [camera, setCamera] = useState<Camera>({ zoom: 1, x: 0, y: 0 })
+  const [camera, setCamera] = useState<Camera>(() => (noteId && readNoteView<Camera>(noteId, 'mindmap',
+    (value) => Number.isFinite(value.x) && Number.isFinite(value.y) && value.zoom > 0 && value.zoom <= 4)) || { zoom: 1, x: 0, y: 0 })
+  const rememberCamera = useEffectEvent(() => { if (noteId) saveNoteView(noteId, 'mindmap', camera) })
+  useLayoutEffect(() => {
+    const save = (): void => rememberCamera()
+    window.addEventListener('pagehide', save)
+    return () => { save(); window.removeEventListener('pagehide', save) }
+  }, [])
   const [spaceDown, setSpaceDown] = useState(false)
   const [panning, setPanning] = useState(false)
   const scroll = useRef<HTMLDivElement>(null)

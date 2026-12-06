@@ -480,7 +480,7 @@ function App(): React.JSX.Element {
   const activeKeywordNotes = activeKeyword ? keywordNotes(activeKeyword) : []
   const activeNote = draftNote?.id === activeNoteId ? draftNote : notes.find((note) => note.id === activeNoteId && !note.trashed) ?? null
   const returnScreen = screen === 'recent' || screen === 'favorites' || screen === 'tags' || screen === 'folder' || screen === 'focus' || screen === 'agenda' ? screen : 'home'
-  const openNote = (note: Note, pdfQuery = '', agendaId?: string): void => {
+  const openNote = useCallback((note: Note, pdfQuery = '', agendaId?: string): void => {
     setActiveAgendaId(agendaId)
     setInitialPdfQuery(pdfQuery)
     if (note.workspace === 'whiteboard') {
@@ -517,8 +517,8 @@ function App(): React.JSX.Element {
     setFocusNoteId(note.id)
     setSearchOpen(false)
     setScreen('editor')
-  }
-  const createNoteFromFile = useCallback(async (input?: File | File[], fromShell = false, mode: 'blank' | 'markdown' | 'board' = 'blank'): Promise<void> => {
+  }, [returnScreen])
+  const createNoteFromFile = useCallback(async (input?: File | File[], fromShell = false, mode: 'blank' | 'markdown' | 'board' = 'blank'): Promise<Note | undefined> => {
     if (!notesReady) {
       setToast('笔记目录仍在加载，暂时无法新建')
       return
@@ -602,6 +602,7 @@ function App(): React.JSX.Element {
         } else setScreen('recent')
       }
       setToast(failed.length ? `已导入 ${imported.length} 个，${failed.length} 个失败。${failed[0]}` : `已导入 ${imported.length} 个文件，可直接批注`)
+      return imported.length === 1 ? imported[0] : undefined
     } finally {
       creatingNote.current = false
       setNewNoteBusy(false)
@@ -619,6 +620,7 @@ function App(): React.JSX.Element {
   const receiveOpenedPdfs = useEffectEvent(async (): Promise<void> => {
     if (!notesReady || creatingNote.current || readingShellPdf.current) return
     readingShellPdf.current = true
+    const openedBySource = new Map<string, Note>()
     try {
       for (;;) {
         shellPdfNotified.current = false
@@ -629,8 +631,23 @@ function App(): React.JSX.Element {
         }
         if ('error' in request) setToast(`PDF 导入失败：${request.error}`)
         else {
-          const file = new File([new Uint8Array(request.bytes)], request.name, { type: 'application/pdf' })
-          await createNoteFromFile(file, true)
+          const bytes = new Uint8Array(request.bytes)
+          const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+          const sourceId = `${Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')}.pdf`
+          const alreadyOpened = openedBySource.get(sourceId)
+          if (alreadyOpened) { openNote(alreadyOpened); continue }
+          const title = request.name.replace(/\.pdf$/i, '')
+          const candidates = notes.filter((note) => !note.trashed && note.kind === 'pdf')
+            .sort((a, b) => Number(b.title === title) - Number(a.title === title) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+          let existing: Note | undefined
+          for (const note of candidates) {
+            const loaded = await window.liftInk.loadDocument(note.id).catch(() => undefined)
+            if (loaded?.value?.sourcePdfId === sourceId) { existing = note; break }
+          }
+          if (existing) { openedBySource.set(sourceId, existing); openNote(existing); continue }
+          const file = new File([bytes], request.name, { type: 'application/pdf' })
+          const imported = await createNoteFromFile(file, true)
+          if (imported) openedBySource.set(sourceId, imported)
         }
       }
     } catch {

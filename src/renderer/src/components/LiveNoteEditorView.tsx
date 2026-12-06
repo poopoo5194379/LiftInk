@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
   Activity,
@@ -68,6 +68,7 @@ import { defaultNotePage, preferenceDefaults, type Preferences } from '../editor
 import { shortcutFor, shortcutFromEvent, shortcutLabel, type ShortcutAction } from '../editor/shortcuts'
 import { createEditorAutosave, flushEditorSaves } from '../editor/autosave'
 import { useNoteFocus } from '../editor/useNoteFocus'
+import { readCanvasPosition, saveNoteView, visiblePaper, type CanvasPosition } from '../editor/noteViewPosition'
 import { focusTotal, formatDuration } from '../editor/noteActivity'
 import { distanceToSegment, inkTouchesEraser, splitInk, insidePolygon, elementBounds, moveElement, scaleElement } from '../editor/geometry'
 import { base64Of, loadReferencedAssets, readPortable, restoreReferencedAssets } from '../editor/portable'
@@ -106,6 +107,7 @@ type NotePreview = {
   draft?: NoteRecord['draft']
 }
 type ImageDrop = (pageId: string, images: ImageElement[], urls: Record<string, string>) => Promise<void>
+type ImageTarget = { pageId: string; layerId: string; left: number; top: number; right: number; bottom: number }
 type Props = {
   note: NotePreview
   folders: string[]
@@ -310,13 +312,15 @@ export default function LiveNoteEditorView({
   const [penWidth, setPenWidth] = useState(preferences.penWidth)
   const [highlightWidth, setHighlightWidth] = useState(18)
   const [shapePreset, setShapePreset] = useState<'rect' | 'ellipse' | 'line'>('rect')
-  const [zoom, setZoom] = useState(1)
+  const [savedView] = useState(() => readCanvasPosition(note.id))
+  const [zoom, setZoom] = useState(savedView?.zoom ?? 1)
   const [availableWidth, setAvailableWidth] = useState(0)
   const wheelAnchor = useRef<{ paper: Element; x: number; y: number; clientX: number; clientY: number } | null>(null)
   const [exportOpen, setExportOpen] = useState(false)
   const [exportRange, setExportRange] = useState<'current' | 'all'>('all')
   const [exportBackground, setExportBackground] = useState(preferences.exportBackground)
-  const initialZoomApplied = useRef(false)
+  const initialZoomApplied = useRef(!!savedView)
+  const viewRestored = useRef(false)
   const [importing, setImporting] = useState(false)
   const pdfImportTask = useRef<AbortController | null>(null)
   const [pdfSearchOpen, setPdfSearchOpen] = useState(Boolean(initialPdfQuery))
@@ -419,7 +423,7 @@ export default function LiveNoteEditorView({
     void window.liftInk.loadDocument(dualNoteId).then(({ value }) => {
       if (!value || cancelled) return
       setDualDocument(value)
-      setDualPageId((current) => value.pages.some((page) => page.id === current) ? current : value.pages[0].id)
+      setDualPageId((current) => value.pages.some((page) => page.id === current) ? current : '')
     }).catch((error) => { if (!cancelled) setSaveState(`双开失败：${String(error)}`) })
     return () => { cancelled = true }
   }, [dualOpen, dualNoteId, note.id])
@@ -559,11 +563,32 @@ export default function LiveNoteEditorView({
   const redo = (): void => {
     if (historyRef.current?.canRedo) publish(historyRef.current.redo(), hasPendingInk.current)
   }
-  const insertStoredImage = async (image: StoredImage): Promise<void> => {
-    const history = historyRef.current
-    const currentPage = history?.current.pages.find((item) => item.id === pageId)
-    if (!history || !currentPage) return
+  const imageTarget = (paper?: HTMLElement): ImageTarget | undefined => {
+    const scroll = scrollRef.current
+    const location = scroll && (paper ?? visiblePaper(scroll)?.paper)
+    if (!scroll || !location?.dataset.page) return
+    const target = historyRef.current?.current.pages.find((entry) => entry.id === location.dataset.page)
+    if (!target) return
+    const layerId = (target.layers?.find((layer) => layer.id === activeLayerId) ?? target.layers?.[0])?.id ?? 'base'
+    const bounds = location.getBoundingClientRect()
+    if (!bounds.width || !bounds.height) return
+    const viewport = scroll.getBoundingClientRect()
+    const size = pageSize(target)
+    return {
+      pageId: target.id, layerId,
+      left: Math.max(0, (viewport.left - bounds.left) / bounds.width * size.width),
+      right: Math.min(size.width, (viewport.right - bounds.left) / bounds.width * size.width),
+      top: Math.max(0, (viewport.top - bounds.top) / bounds.height * size.height),
+      bottom: Math.min(size.height, (viewport.bottom - bounds.top) / bounds.height * size.height)
+    }
+  }
+  const insertStoredImage = async (image: StoredImage, target: ImageTarget): Promise<void> => {
     const size = await imageDimensions(image.dataUrl)
+    const history = historyRef.current
+    const currentPage = history?.current.pages.find((item) => item.id === target.pageId)
+    if (!history || !currentPage) throw new Error('目标页面已删除')
+    const layer = currentPage.layers?.find((entry) => entry.id === target.layerId)
+    if (layer?.locked || layer?.visible === false || (currentPage.layers && !layer)) throw new Error('目标图层不可编辑')
     const paper = pageSize(currentPage)
     const scale = Math.min(1, 460 / size.width, paper.width * 0.8 / size.width, paper.height * 0.75 / size.height)
     const width = size.width * scale
@@ -572,21 +597,26 @@ export default function LiveNoteEditorView({
       kind: 'image',
       id: crypto.randomUUID(),
       assetId: image.assetId,
-      x: Math.min(145, (paper.width - width) / 2),
-      y: Math.min(180, (paper.height - height) / 2),
+      x: Math.min(paper.width - width, Math.max(target.left, Math.min(145, (paper.width - width) / 2, target.right - width))),
+      y: Math.min(paper.height - height, Math.max(target.top, Math.min(180, (paper.height - height) / 2, target.bottom - height))),
       width,
       height,
-      layerId: activeLayer.id
+      layerId: target.layerId
     }
     setAssetUrls((current) => ({ ...current, [image.assetId]: image.dataUrl }))
     publish(history.changeElements(currentPage.id, [{ id: element.id, after: element }]))
-    setSelectedId(element.id)
-    setSelectedIds([element.id])
-    chooseEditorTool('select')
+    const scroll = scrollRef.current
+    if (scroll && visiblePaper(scroll)?.paper.dataset.page === currentPage.id) {
+      setPageId(currentPage.id)
+      setSelectedId(element.id)
+      setSelectedIds([element.id])
+      chooseEditorTool('select')
+    }
   }
-  const insertFile = async (file: File): Promise<void> => {
+  const insertFile = async (file: File, target = imageTarget()): Promise<void> => {
+    if (!target) return
     try {
-      await insertStoredImage(await storeImageFile(file))
+      await insertStoredImage(await storeImageFile(file), target)
     } catch (error) {
       setSaveState(`图片导入失败：${String(error)}`)
     }
@@ -601,10 +631,11 @@ export default function LiveNoteEditorView({
     }
   }
   const acceptCapture = async (mode: 'note' | 'pin', dataUrl: string): Promise<void> => {
+    const target = imageTarget()
     try {
       const image = await window.liftInk.storeImage('image/png', dataUrl.split(',')[1])
-      if (mode === 'note') await insertStoredImage(image)
-      else await window.liftInk.pinImage(image.assetId)
+      if (mode === 'note' && target) await insertStoredImage(image, target)
+      else if (mode === 'pin') await window.liftInk.pinImage(image.assetId)
     } catch (error) {
       setSaveState(`截图处理失败：${String(error)}`)
       throw error
@@ -814,6 +845,63 @@ export default function LiveNoteEditorView({
     scroll.scrollLeft += bounds.left + anchor.x * bounds.width - anchor.clientX
     scroll.scrollTop += bounds.top + anchor.y * bounds.height - anchor.clientY
   }, [zoom])
+  const viewportMeasured = availableWidth > 0
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current
+    if (!scroll || !documentReady || !viewportMeasured || viewRestored.current) return
+    viewRestored.current = true
+    if (!savedView || requestedPageId) return
+    const paper = scroll.querySelector<HTMLElement>(`[data-page="${CSS.escape(savedView.pageId)}"]`)
+      ?? scroll.children.item(Math.min(savedView.pageIndex, scroll.children.length - 1))
+    if (!(paper instanceof HTMLElement) || !paper.dataset.page) return
+    const bounds = paper.getBoundingClientRect()
+    scroll.scrollTo({
+      top: scroll.scrollTop + bounds.top - scroll.getBoundingClientRect().top + savedView.offset * bounds.height,
+      left: savedView.left, behavior: 'instant'
+    })
+    setPageId(paper.dataset.page)
+  }, [documentReady, viewportMeasured, savedView, requestedPageId])
+  const viewportChanged = useEffectEvent((scroll: HTMLDivElement, save: boolean) => {
+    const view = visiblePaper(scroll)
+    const visibleId = view?.paper.dataset.page
+    if (!view || !visibleId) return
+    if (!save) {
+      if (!dragRef.current && visibleId !== pageId) {
+        setPageId(visibleId)
+        setSelectedId(null)
+        setSelectedIds([])
+      }
+      return
+    }
+    const bounds = view.paper.getBoundingClientRect()
+    if (!bounds.height) return
+    saveNoteView<CanvasPosition>(note.id, 'canvas', {
+      pageId: visibleId, pageIndex: view.index,
+      offset: Math.max(-1, Math.min(1, (scroll.getBoundingClientRect().top - bounds.top) / bounds.height)),
+      left: scroll.scrollLeft, zoom
+    })
+  })
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current
+    if (!scroll || !documentReady || !viewportMeasured) return
+    let timer: number | undefined
+    let frame = 0
+    const save = (): void => viewportChanged(scroll, true)
+    const onScroll = (): void => {
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; viewportChanged(scroll, false) })
+      window.clearTimeout(timer)
+      timer = window.setTimeout(save, 150)
+    }
+    scroll.addEventListener('scroll', onScroll)
+    window.addEventListener('pagehide', save)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.clearTimeout(timer)
+      if (scroll.isConnected) save()
+      scroll.removeEventListener('scroll', onScroll)
+      window.removeEventListener('pagehide', save)
+    }
+  }, [documentReady, viewportMeasured])
   useEffect(() => {
     if (!documentReady || !requestedPageId) return
     const paper = Array.from(scrollRef.current?.querySelectorAll<HTMLElement>('[data-page]') ?? []).find((entry) => entry.dataset.page === requestedPageId)
@@ -937,9 +1025,9 @@ export default function LiveNoteEditorView({
       }
     }
     const paste = (event: ClipboardEvent): void => {
-      const target = event.target as HTMLElement
-      const owner = target.closest('.editor-view')
-      if (cropTarget || (owner ? owner !== editorRoot.current : embedded || (focusNoteId && focusNoteId !== note.id)) || target.closest('input,textarea,[contenteditable="true"]')) return
+      const target = event.target instanceof Element ? event.target : null
+      const owner = target?.closest('.editor-view')
+      if (event.defaultPrevented || cropTarget || (owner ? owner !== editorRoot.current : embedded || (focusNoteId && focusNoteId !== note.id)) || target?.closest('input,textarea,[contenteditable="true"]')) return
       const [image] = clipboardImages(event.clipboardData)
       if (image) {
         event.preventDefault()
@@ -2060,7 +2148,10 @@ export default function LiveNoteEditorView({
                 else promptPdfImport(pdf)
               } else {
                 const image = files.find((file) => file.type.startsWith('image/'))
-                if (image) void insertFile(image)
+                if (image) {
+                  const paper = (event.target as Element).closest<HTMLElement>('.editor-paper')
+                  void insertFile(image, imageTarget(paper ?? undefined))
+                }
               }
             }}
           >
@@ -2294,6 +2385,7 @@ export default function LiveNoteEditorView({
                   publish(historyRef.current.addPage(next))
                   setPageId(next.id)
                   setSelectedId(null)
+                  requestAnimationFrame(() => scrollRef.current?.querySelector(`[data-page="${next.id}"]`)?.scrollIntoView({ block: 'start' }))
                 }}
               >
                 <Plus size={18} />

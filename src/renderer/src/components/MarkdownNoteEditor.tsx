@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useRememberedTextScroll } from '../editor/noteViewPosition'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { Markdown } from '@tiptap/markdown'
 import { StarterKit } from '@tiptap/starter-kit'
@@ -66,10 +67,12 @@ export default function MarkdownNoteEditor({
   const [capture, setCapture] = useState<Pick<CapturedScreen, 'dataUrl' | 'label'> | null>(null)
   const [crop, setCrop] = useState<{ from: number; assetId: string; alt: string; url: string } | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
   const pendingPaste = useRef<Promise<void>>(Promise.resolve())
   const [autosave] = useState(() => createEditorAutosave(() => false))
   const latest = useRef<NoteDocument | null>(null)
   const saved = useRef(false)
+  useRememberedTextScroll(note.id, ready, scrollRef)
 
   const write = async (snapshot: NoteDocument): Promise<void> => {
     setStatus('保存中…')
@@ -283,7 +286,7 @@ export default function MarkdownNoteEditor({
         <EditorButton aria-label="下移图片" help="把选中图片移到下一段后。" disabled={!selectedImage || selectedImage.$from.depth !== 0 || selectedImage.$from.index(0) >= editor.state.doc.childCount - 1}
           onMouseDown={preserveSelection} onClick={() => moveImage(1)}><ArrowDown size={18} /></EditorButton>
       </div>}
-      <div className="markdown-scroll">
+      <div className="markdown-scroll" ref={scrollRef}>
         <article className="markdown-paper">
           <h1 className="markdown-title"><input aria-label="笔记标题" value={note.title} onChange={(event) => onTitleChange(event.target.value)} /></h1>
           <EditorContent editor={editor} onPasteCapture={pasteImages} />

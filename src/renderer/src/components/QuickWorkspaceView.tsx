@@ -196,7 +196,7 @@ export default function QuickWorkspaceView({
               </label>
             </div>
           ) : kind === 'mindmap' ? (
-            <MindMapEditor nodes={mindMap} panKey={shortcutFor(shortcuts, 'pan')} onChange={(nodes) => updateDraft({ mindMap: nodes, nodes: nodes.map((node) => node.label) })} />
+            <MindMapEditor nodes={mindMap} noteId={initialNote?.id} panKey={shortcutFor(shortcuts, 'pan')} onChange={(nodes) => updateDraft({ mindMap: nodes, nodes: nodes.map((node) => node.label) })} />
           ) : (
             <div className="whiteboard-workspace">
               <div className="canvas-actions">
