@@ -3,7 +3,7 @@ export const shortcutGroups = [
   ['编辑', [['save', '保存', 'Mod+KeyS'], ['undo', '撤销', 'Mod+KeyZ'], ['redo', '重做', 'Mod+Shift+KeyZ'],
     ['alternateRedo', '重做（备用）', 'Mod+KeyY'], ['deleteSelection', '删除选区', 'Delete'], ['alternateDelete', '删除选区（备用）', 'Backspace']]],
   ['书写工具', [['pen', '钢笔', 'KeyP'], ['eraser', '橡皮擦', 'KeyE'], ['hand', '抓手', 'KeyH'], ['select', '选择', 'KeyV'],
-    ['alternateSelect', '选择（备用）', 'KeyL'], ['pan', '临时平移', 'Space']]],
+    ['alternateSelect', '选择（备用）', 'KeyL'], ['pan', '临时平移', 'Space'], ['pageEraser', '页面大小橡皮擦', 'Shift+KeyE']]],
   ['画布', [['fitPage', '适合页面', 'Mod+Digit0'], ['fullscreen', '全屏笔记', 'F11'],
     ['exitFullscreen', '退出全屏', 'Escape'], ['findPdf', '查找 PDF 原文', 'Mod+KeyF']]]
 ] as const
@@ -19,7 +19,9 @@ const reserved = /^(?:Mod\+(?:Shift\+)?Key[ACVWXQ]|Alt\+F4|F5|Mod\+KeyR)$/
 
 export function shortcutFor(overrides: ShortcutOverrides, action: ShortcutAction): string {
   const key = overrides?.[action]
-  return typeof key === 'string' && supported.test(key) ? key : defaults[action]
+  if (typeof key === 'string' && supported.test(key)) return key
+  if (action === 'pageEraser' && Object.values(overrides ?? {}).includes(defaults.pageEraser)) return ''
+  return defaults[action]
 }
 
 export function shortcutFromEvent(event: KeyboardEvent): string | null {
@@ -35,6 +37,7 @@ export function shortcutFromEvent(event: KeyboardEvent): string | null {
 }
 
 export function shortcutLabel(key: string, aria = false): string {
+  if (!key) return aria ? '' : '未设置'
   const mac = navigator.platform.toLowerCase().includes('mac')
   const labels: Record<string, string> = {
     Mod: mac ? (aria ? 'Meta' : '⌘') : (aria ? 'Control' : 'Ctrl'),

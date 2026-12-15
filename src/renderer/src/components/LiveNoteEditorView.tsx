@@ -107,7 +107,10 @@ type NotePreview = {
   draft?: NoteRecord['draft']
 }
 type ImageDrop = (pageId: string, images: ImageElement[], urls: Record<string, string>) => Promise<void>
-type ImageTarget = { pageId: string; layerId: string; left: number; top: number; right: number; bottom: number }
+type ImageTarget = {
+  pageId: string; layerId: string; left: number; top: number; right: number; bottom: number
+  anchor?: Pick<InkPoint, 'x' | 'y'>
+}
 type Props = {
   note: NotePreview
   folders: string[]
@@ -205,7 +208,7 @@ const highlightPalette = [
   { name: '荧光绿', color: '#62ff13' }, { name: '荧光蓝', color: '#00e5ff' },
   { name: '荧光紫', color: '#b652ff' }, { name: '荧光橙', color: '#ff9700' }
 ]
-const toolShortcuts = [['pen', 'pen'], ['eraser', 'eraser'], ['hand', 'hand'], ['select', 'select'], ['alternateSelect', 'select']] as const
+const toolShortcuts = [['pen', 'pen'], ['eraser', 'eraser'], ['hand', 'hand'], ['select', 'select'], ['alternateSelect', 'select'], ['pageEraser', 'eraser']] as const
 
 function readInkSample(event: PointerEvent, inverse: DOMMatrix, stylus: boolean): InkSample {
   const { clientX, clientY } = event
@@ -272,6 +275,11 @@ export default function LiveNoteEditorView({
   const shortcut = (action: ShortcutAction): string => shortcutFor(preferences.shortcuts, action)
   const [pressureCurve, setPressureCurve] = useState(preferences.pressureCurve)
   const [eraserSize, setEraserSize] = useState<number | 'page'>(24)
+  const lastRegularEraserSize = useRef(24)
+  const chooseEraserSize = (size: number | 'page'): void => {
+    if (size !== 'page') lastRegularEraserSize.current = size
+    setEraserSize(size)
+  }
   const [localEraserMode, setLocalEraserMode] = useState(preferences.eraserMode)
   const eraserMode = onBrushPreferences ? preferences.eraserMode : localEraserMode
   const [toolPanel, setToolPanel] = useState<{ kind: ToolPanel; anchor: HTMLButtonElement } | null>(null)
@@ -353,6 +361,10 @@ export default function LiveNoteEditorView({
   const hasPendingInk = useRef(false)
   const cachedPaths = useRef(new WeakMap<InkElement, string>())
   const scrollRef = useRef<HTMLDivElement>(null)
+  const pageJumpTop = useRef<number | null>(null)
+  const pastePointer = useRef<Pick<PointerEvent, 'clientX' | 'clientY'> | null>(null)
+  const pageNumberId = useId()
+  const pageNumberInput = useRef<HTMLInputElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const pdfRef = useRef<HTMLInputElement>(null)
   const pdfSearchButton = useRef<HTMLButtonElement>(null)
@@ -563,19 +575,28 @@ export default function LiveNoteEditorView({
   const redo = (): void => {
     if (historyRef.current?.canRedo) publish(historyRef.current.redo(), hasPendingInk.current)
   }
-  const imageTarget = (paper?: HTMLElement): ImageTarget | undefined => {
+  const imageTarget = (paper?: HTMLElement, pointer?: Pick<PointerEvent, 'clientX' | 'clientY'>): ImageTarget | undefined => {
     const scroll = scrollRef.current
-    const location = scroll && (paper ?? visiblePaper(scroll)?.paper)
+    const hoveredPaper = pointer && window.document.elementFromPoint(pointer.clientX, pointer.clientY)?.closest<HTMLElement>('.editor-paper')
+    const location = scroll && (paper ?? (hoveredPaper?.parentElement === scroll ? hoveredPaper : visiblePaper(scroll)?.paper))
     if (!scroll || !location?.dataset.page) return
     const target = historyRef.current?.current.pages.find((entry) => entry.id === location.dataset.page)
     if (!target) return
     const layerId = (target.layers?.find((layer) => layer.id === activeLayerId) ?? target.layers?.[0])?.id ?? 'base'
-    const bounds = location.getBoundingClientRect()
-    if (!bounds.width || !bounds.height) return
+    const canvas = location.querySelector<SVGSVGElement>('.editor-live-canvas')
+    const bounds = canvas?.getBoundingClientRect()
+    if (!bounds?.width || !bounds.height) return
     const viewport = scroll.getBoundingClientRect()
     const size = pageSize(target)
+    const anchor = pointer && hoveredPaper === location &&
+      pointer.clientX >= viewport.left && pointer.clientX < viewport.right &&
+      pointer.clientY >= viewport.top && pointer.clientY < viewport.bottom &&
+      pointer.clientX >= bounds.left && pointer.clientX <= bounds.right &&
+      pointer.clientY >= bounds.top && pointer.clientY <= bounds.bottom
+      ? { x: (pointer.clientX - bounds.left) / bounds.width * size.width, y: (pointer.clientY - bounds.top) / bounds.height * size.height }
+      : undefined
     return {
-      pageId: target.id, layerId,
+      pageId: target.id, layerId, anchor,
       left: Math.max(0, (viewport.left - bounds.left) / bounds.width * size.width),
       right: Math.min(size.width, (viewport.right - bounds.left) / bounds.width * size.width),
       top: Math.max(0, (viewport.top - bounds.top) / bounds.height * size.height),
@@ -597,8 +618,8 @@ export default function LiveNoteEditorView({
       kind: 'image',
       id: crypto.randomUUID(),
       assetId: image.assetId,
-      x: Math.min(paper.width - width, Math.max(target.left, Math.min(145, (paper.width - width) / 2, target.right - width))),
-      y: Math.min(paper.height - height, Math.max(target.top, Math.min(180, (paper.height - height) / 2, target.bottom - height))),
+      x: Math.max(0, Math.min(paper.width - width, target.anchor?.x ?? Math.max(target.left, Math.min(145, (paper.width - width) / 2, target.right - width)))),
+      y: Math.max(0, Math.min(paper.height - height, target.anchor?.y ?? Math.max(target.top, Math.min(180, (paper.height - height) / 2, target.bottom - height)))),
       width,
       height,
       layerId: target.layerId
@@ -606,7 +627,9 @@ export default function LiveNoteEditorView({
     setAssetUrls((current) => ({ ...current, [image.assetId]: image.dataUrl }))
     publish(history.changeElements(currentPage.id, [{ id: element.id, after: element }]))
     const scroll = scrollRef.current
-    if (scroll && visiblePaper(scroll)?.paper.dataset.page === currentPage.id) {
+    const view = scroll?.getBoundingClientRect()
+    const insertedOn = scroll?.querySelector(`[data-page="${CSS.escape(currentPage.id)}"]`)?.getBoundingClientRect()
+    if (view && insertedOn && insertedOn.bottom > view.top && insertedOn.top < view.bottom) {
       setPageId(currentPage.id)
       setSelectedId(element.id)
       setSelectedIds([element.id])
@@ -866,6 +889,8 @@ export default function LiveNoteEditorView({
     const visibleId = view?.paper.dataset.page
     if (!view || !visibleId) return
     if (!save) {
+      if (pageJumpTop.current !== null && scroll.scrollTop === pageJumpTop.current) return
+      pageJumpTop.current = null
       if (!dragRef.current && visibleId !== pageId) {
         setPageId(visibleId)
         setSelectedId(null)
@@ -916,6 +941,20 @@ export default function LiveNoteEditorView({
     setTool(next)
     setSelectPdfText(false)
     setHover(null)
+  }
+  const jumpToPage = (targetId: string): boolean => {
+    const scroll = scrollRef.current
+    const target = scroll?.querySelector(`[data-page="${CSS.escape(targetId)}"]`)
+    if (!scroll || !target) return false
+    scroll.scrollTo({
+      top: scroll.scrollTop + target.getBoundingClientRect().top - scroll.getBoundingClientRect().top,
+      behavior: 'instant'
+    })
+    pageJumpTop.current = scroll.scrollTop
+    setPageId(targetId)
+    setSelectedId(null)
+    setSelectedIds([])
+    return true
   }
   const fitCanvas = (targetPage: NotePage, mode: 'width' | 'page'): void => {
     const scroll = scrollRef.current
@@ -992,11 +1031,15 @@ export default function LiveNoteEditorView({
         fitCanvas(page, 'page')
         return
       }
-      const shortcutTool = toolShortcuts.find(([action]) => key === shortcut(action))?.[1]
-      if (shortcutTool &&
+      const toolBinding = toolShortcuts.find(([action]) => key === shortcut(action))
+      if (toolBinding &&
           !target.closest('select, [role="dialog"]') && !editorPrompt && !exportOpen && !capture && !dragRef.current) {
         event.preventDefault()
-        chooseEditorTool(shortcutTool)
+        if (toolBinding[0] === 'pageEraser') {
+          if (event.repeat) return
+          chooseEraserSize(tool === 'eraser' && eraserSize === 'page' ? lastRegularEraserSize.current : 'page')
+        }
+        chooseEditorTool(toolBinding[1])
         return
       }
       if (key === shortcut('pan') && !target.closest('button:focus-visible,select,[role="dialog"]') && !editorPrompt && !exportOpen && !capture) {
@@ -1031,7 +1074,7 @@ export default function LiveNoteEditorView({
       const [image] = clipboardImages(event.clipboardData)
       if (image) {
         event.preventDefault()
-        void insertFile(image)
+        void insertFile(image, imageTarget(undefined, pastePointer.current ?? undefined))
       }
     }
     const keyUp = (event: KeyboardEvent): void => {
@@ -1040,6 +1083,7 @@ export default function LiveNoteEditorView({
     }
     const blur = (): void => {
       keysRef.current = { space: false, alt: false }
+      pastePointer.current = null
     }
     window.addEventListener('keydown', keyDown)
     window.addEventListener('keyup', keyUp)
@@ -2046,7 +2090,7 @@ export default function LiveNoteEditorView({
               <EditorButton
                 key={id}
                 aria-label={name}
-                help={help}
+                help={id === 'eraser' && shortcut('pageEraser') ? `${help} ${shortcutLabel(shortcut('pageEraser'))} 切换页面大小橡皮。` : help}
                 aria-pressed={tool === id}
                 aria-keyshortcuts={toolShortcuts.filter(([, tool]) => tool === id).map(([action]) => shortcutLabel(shortcut(action), true)).join(' ') || undefined}
                 className={tool === id ? 'active' : ''}
@@ -2064,7 +2108,7 @@ export default function LiveNoteEditorView({
               <EditorButton aria-label="自定义荧光笔宽" help="拖动滑块或输入精确笔宽。" aria-haspopup="dialog" aria-expanded={toolPanel?.kind === 'highlight-width'} onClick={(event) => openToolPanel('highlight-width', event.currentTarget)}>{highlightWidth} px</EditorButton>
             </>
             ) : tool === 'eraser' ? (
-              <EditorButton aria-label={`橡皮大小 ${eraserDiameter} 像素`} label={eraserMode === 'stroke' ? '按笔画擦除' : '橡皮设置'} help="切换擦除方式，或拖动滑块调整橡皮直径。" aria-haspopup="dialog" aria-expanded={toolPanel?.kind === 'eraser'} onClick={(event) => openToolPanel('eraser', event.currentTarget)}>
+              <EditorButton aria-label={`橡皮大小 ${eraserDiameter} 像素`} label={eraserSize === 'page' ? '页面大小' : eraserMode === 'stroke' ? '按笔画擦除' : '橡皮设置'} help="切换擦除方式，或拖动滑块调整橡皮直径。" aria-haspopup="dialog" aria-expanded={toolPanel?.kind === 'eraser'} onClick={(event) => openToolPanel('eraser', event.currentTarget)}>
                 <span className="editor-eraser-size">{eraserDiameter}</span>
               </EditorButton>
             ) : (
@@ -2133,6 +2177,13 @@ export default function LiveNoteEditorView({
           <div
             className={`editor-canvas ${dualOpen ? 'with-dual' : ''}`}
             ref={scrollRef}
+            onPointerEnter={(event) => {
+              if (event.pointerType !== 'touch') pastePointer.current = { clientX: event.clientX, clientY: event.clientY }
+            }}
+            onPointerMoveCapture={(event) => {
+              if (event.pointerType !== 'touch') pastePointer.current = { clientX: event.clientX, clientY: event.clientY }
+            }}
+            onPointerLeave={() => { pastePointer.current = null }}
             onDragOver={(event) => {
               event.preventDefault()
               if (event.dataTransfer.types.includes('Files'))
@@ -2333,10 +2384,28 @@ export default function LiveNoteEditorView({
               <span>{Math.round(zoom * 100)}%</span>
               <button aria-label="放大画布" onClick={() => setZoom((value) => Math.min(4, Math.round((value + 0.25) * 100) / 100))}>+</button>
             </div>
-            <span>
-              第 {(document?.pages.findIndex((item) => item.id === pageId) ?? 0) + 1} /{' '}
-              {document?.pages.length ?? 1} 页
-            </span>
+            <div className="editor-pagination">
+              <span>
+                第 {Math.max(0, document?.pages.findIndex((item) => item.id === pageId) ?? 0) + 1} /{' '}
+                {document?.pages.length ?? 1} 页
+              </span>
+              {document && document.pages.length > 1 && <form aria-label="按页码跳转" onSubmit={(event) => {
+                event.preventDefault()
+                const input = pageNumberInput.current
+                if (!input) return
+                const index = input.valueAsNumber - 1
+                const target = Number.isInteger(index) ? document.pages[index] : undefined
+                if (target && jumpToPage(target.id)) {
+                  input.value = ''
+                  editorRoot.current?.focus({ preventScroll: true })
+                }
+              }}>
+                <label htmlFor={pageNumberId}>页码</label>
+                <input ref={pageNumberInput} id={pageNumberId} name="page" type="number" inputMode="numeric"
+                  min={1} max={document.pages.length} step={1} required />
+                <button type="submit">跳转</button>
+              </form>}
+            </div>
           </footer>
         </div>
         {dualOpen && <>
@@ -2555,14 +2624,14 @@ export default function LiveNoteEditorView({
               </div>
               <div className="editor-eraser-options">
                 {[12, 24, 40].map((diameter) => (
-                  <button key={diameter} type="button" aria-pressed={eraserSize === diameter} onClick={() => { setEraserSize(diameter); chooseToolOption() }}>
+                  <button key={diameter} type="button" aria-pressed={eraserSize === diameter} onClick={() => { chooseEraserSize(diameter); chooseToolOption() }}>
                     {diameter} px
                   </button>
                 ))}
-                <button type="button" aria-pressed={eraserSize === 'page'} onClick={() => { setEraserSize('page'); chooseToolOption() }}>页面大小</button>
+                <button type="button" aria-pressed={eraserSize === 'page'} onClick={() => { chooseEraserSize('page'); chooseToolOption() }}>页面大小</button>
               </div>
               <BrushWidthControl label="直径" value={eraserDiameter} min={4} max={maxEraserDiameter}
-                logarithmic step={1} onChange={(size) => setEraserSize(size === maxEraserDiameter ? 'page' : size)} />
+                logarithmic step={1} onChange={(size) => chooseEraserSize(size === maxEraserDiameter ? 'page' : size)} />
             </div>
           ) : (
             <>

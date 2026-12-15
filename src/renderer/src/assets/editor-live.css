@@ -337,6 +337,28 @@
 .editor-zoom-controls button:hover, .editor-timer button:hover {
   background: #efebfa;
 }
+.editor-statusbar:has(.editor-pagination form) {
+  height: auto;
+  min-height: 40px;
+  padding-block: 4px;
+  flex-wrap: wrap;
+}
+.editor-pagination, .editor-pagination form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.editor-pagination input, .editor-pagination button {
+  min-height: 26px;
+  padding: 3px 6px;
+  border: 1px solid #ded7eb;
+  border-radius: 5px;
+  color: inherit;
+  background: transparent;
+}
+.editor-pagination input { width: 52px; }
+.editor-pagination input:user-invalid { border-color: #b44b64; }
+.editor-pagination button:hover { border-color: var(--liftink-accent); }
 .editor-timer { flex-wrap: wrap; white-space: nowrap; }
 .editor-timer input {
   width: 64px;
