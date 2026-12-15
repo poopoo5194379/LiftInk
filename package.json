@@ -1,6 +1,6 @@
 {
   "name": "liftink-desktop",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "LiftInk desktop handwritten notes",
   "main": "./out/main/index.js",
   "scripts": {
@@ -10,12 +10,15 @@
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "start": "electron-vite preview",
+    "predev": "node scripts/prepare-misans.mjs",
     "dev": "electron-vite dev",
+    "prebuild": "node scripts/prepare-misans.mjs",
     "build": "npm run typecheck && electron-vite build",
     "postinstall": "install-electron && electron-builder install-app-deps",
     "build:unpack": "npm run build && electron-builder --dir",
     "build:win": "npm run build && electron-builder --win",
     "build:mac": "npm run build && electron-builder --mac --publish never",
+    "prebuild:linux": "node scripts/prepare-misans.mjs",
     "build:linux": "electron-vite build && electron-builder --linux"
   },
   "overrides": {

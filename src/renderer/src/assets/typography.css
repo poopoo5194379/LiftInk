@@ -1,4 +1,20 @@
 @font-face {
+  font-family: 'MiSans';
+  src: url('/fonts/MiSans-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'MiSans';
+  src: url('/fonts/MiSans-Semibold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
   font-family: 'LiftInk Han';
   src: url('/fonts/SourceHanSansCN-VF.ttf.woff2') format('woff2');
   font-weight: 250 900;
@@ -8,7 +24,7 @@
 
 :root {
   font-family:
-    'LiftInk Han', 'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+    'MiSans', 'PingFang SC', 'Microsoft YaHei UI', 'Segoe UI', sans-serif;
   color: var(--ink-text);
 }
 
@@ -21,7 +37,9 @@ body {
 }
 
 button,
-input {
+input,
+textarea,
+select {
   font-family: inherit;
   letter-spacing: 0;
 }
@@ -34,6 +52,11 @@ p {
 .brand {
   font-family: 'Segoe UI Variable', 'Segoe UI', sans-serif;
   font-size: 30px;
+}
+.editor-paper,
+.markdown-paper .tiptap {
+  font-family:
+    'LiftInk Han', 'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
 }
 .brand strong {
   font-weight: 600;

@@ -9,3 +9,4 @@ out
 !.env.example
 liftink-data/
 *.tmp
+/src/renderer/public/fonts/MiSans-*.woff2

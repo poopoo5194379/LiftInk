@@ -262,6 +262,7 @@ export default function LibrarySettings({ profile, onProfile, folders, onFolder,
       {section === 'updates' && <VersionUpdates diagnostics={diagnostics} />}
       {section === 'about' && <section className="glass library-setting">
         <h2>关于与诊断</h2><p>LiftInk {diagnostics?.version}</p>
+        <p>界面字体使用小米 MiSans。</p>
         <h3>报告书写问题</h3><p>可先检查诊断内容，再导出到本机文件。</p>
         <div className="library-setting-actions"><button disabled={!diagnostics} onClick={() => setDiagnosticsOpen(!diagnosticsOpen)}>查看诊断信息</button>
           <button disabled={!diagnosticsOpen} onClick={() => void exportDiagnostics()}>导出诊断信息</button></div>
