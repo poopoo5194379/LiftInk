@@ -570,11 +570,13 @@
   box-shadow: none;
 }
 
-.editor-view:fullscreen > :is(.editor-topbar, .ink-reading-panel, .editor-dual-config),
-.editor-view:fullscreen > .editor-body > :is(.editor-page-manager, .editor-dual-divider, .editor-dual-panel),
-.editor-view:fullscreen > .editor-body > .editor-canvas-column > :is(.editor-dual-side-label, .editor-statusbar) {
+.editor-view:fullscreen > :is(.editor-topbar, .ink-reading-panel),
+.editor-view:fullscreen > .editor-body > .editor-page-manager,
+.editor-view:fullscreen > .editor-body > .editor-canvas-column > .editor-dual-side-label,
+.editor-view:fullscreen .editor-statusbar > :not(.editor-timer) {
   display: none;
 }
+.editor-view:fullscreen .editor-statusbar { justify-content: center; }
 .note-tag-trigger, .shape-color-control { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 12px; }
 .note-tag-trigger { padding: 5px 7px; border-radius: 7px; color: #624e9a; background: #f0ebfa; }
 .note-tag-options { display: grid; gap: 6px; max-height: 188px; overflow-y: auto; }

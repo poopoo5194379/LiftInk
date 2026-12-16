@@ -980,7 +980,7 @@ export default function LiveNoteEditorView({
   }, [])
 
   const toggleNoteFullscreen = async (): Promise<void> => {
-    const editor = editorRoot.current
+    const editor = editorRoot.current?.closest<HTMLElement>('.editor-view:not(.embedded-editor)')
     if (!editor || dragRef.current) return
     try {
       if (window.document.fullscreenElement === editor) await window.document.exitFullscreen()
@@ -1000,7 +1000,7 @@ export default function LiveNoteEditorView({
       const key = shortcutFromEvent(event)
       const editable = target.closest('input,textarea,select,[contenteditable="true"]')
       const allowed = !editable || key?.includes('+') || /^F\d+$/.test(key ?? '')
-      const exitsFullscreen = (key === shortcut('exitFullscreen') || event.key === 'Escape') && window.document.fullscreenElement === editorRoot.current
+      const exitsFullscreen = (key === shortcut('exitFullscreen') || event.key === 'Escape') && window.document.fullscreenElement?.contains(editorRoot.current)
       if ((exitsFullscreen || (allowed && key === shortcut('fullscreen'))) && !editorPrompt && !exportOpen && !capture && !excerptCrop) {
         event.preventDefault()
         if (!event.repeat) void toggleNoteFullscreen()
@@ -1951,6 +1951,18 @@ export default function LiveNoteEditorView({
     setDualOpen(false)
     onActivate?.(note.id)
   }
+  const splitButton = !embedded && (
+    <EditorButton className={`editor-pages-toggle ${dualOpen ? 'active' : ''}`} aria-label="双开页面"
+      aria-pressed={dualOpen} help="在右侧打开另一篇笔记编辑，或参照当前笔记的另一页。"
+      onClick={() => {
+        if (dualOpen) return closeDual()
+        setDualOpen(true)
+        setPagesOpen(false)
+        setDualPageId(pageId)
+      }}>
+      <Split size={17} />
+    </EditorButton>
+  )
   const rightNote = otherNotes.find((entry) => entry.id === dualNoteId)
   const referencePage = dualOpen && !rightNote ?
     document?.pages.find((entry) => entry.id === dualPageId) ?? document?.pages[0] : undefined
@@ -2005,7 +2017,7 @@ export default function LiveNoteEditorView({
           <EditorButton aria-label="识别手写" help="尝试识别当前页笔迹，核对后加入搜索。" disabled={!page || inkRecognizing}
             onClick={() => void recognizePageInk()}><ScanEye size={17} /></EditorButton>
           <EditorButton className="editor-pages-toggle" aria-label="导出或备份" help="导出 PDF、图片或原生笔记备份。" onClick={() => setExportOpen(true)}><FileDown size={17} /></EditorButton>
-          {!embedded && <EditorButton className={`editor-pages-toggle ${dualOpen ? 'active' : ''}`} aria-label="双开页面" help="在右侧打开另一篇笔记编辑，或参照当前笔记的另一页。" onClick={() => { if (dualOpen) closeDual(); else { setDualOpen(true); setPagesOpen(false); setDualPageId(pageId) } }}><Split size={17} /></EditorButton>}
+          {!noteFullscreen && splitButton}
           <EditorButton className="editor-pages-toggle" aria-label="全屏笔记" help={`全屏显示画布和书写工具（${shortcutLabel(shortcut('fullscreen'))}）。`} onClick={() => void toggleNoteFullscreen()}><Maximize size={18} /></EditorButton>
           <EditorButton
             className="editor-icon"
@@ -2082,6 +2094,7 @@ export default function LiveNoteEditorView({
           {dualOpen && <div className="editor-dual-side-label">左侧笔记</div>}
           <div className="editor-toolbox" role="toolbar" aria-label="书写工具">
             {noteFullscreen && <>
+              {splitButton}
               <EditorButton aria-label="撤销笔迹" help="撤回上一次更改。" disabled={!historyFlags.undo} onClick={undo}><Undo2 size={18} /></EditorButton>
               <EditorButton aria-label="重做笔迹" help="恢复刚撤回的更改。" disabled={!historyFlags.redo} onClick={redo}><Redo2 size={18} /></EditorButton>
               <span className="tool-divider" />
