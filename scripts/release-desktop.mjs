@@ -70,7 +70,16 @@ if (!released) {
   const previous = runs()
   let run = previous.find((entry) => entry.status !== 'completed')
   if (!run) {
-    github(`${workflow}/dispatches`, { ref: 'main', inputs: { publish: 'true' } })
+    // Retry only connection failures that occur before the POST is sent.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        github(`${workflow}/dispatches`, { ref: 'main', inputs: { publish: 'true' } })
+        break
+      } catch (error) {
+        if (attempt >= 4 || ![6, 7, 35].includes(error.status)) throw error
+        await delay(3000)
+      }
+    }
     for (let attempt = 0; !run && attempt < 12; attempt++) {
       await delay(5000)
       run = runs().find((entry) => !previous.some((old) => old.id === entry.id))
