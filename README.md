@@ -1,10 +1,38 @@
-# LiftInk · 仰墨
+<h1 align="center">LiftInk</h1>
 
-**在 Windows 和 macOS 上阅读资料、手写批注，并把笔记留在自己选的文件夹。**
+<p align="center">
+  <strong>为电脑与数位板而生的手写笔记软件</strong>
+</p>
+<p align="center">A paperless learning workspace for pen tablets.</p>
 
-适合用鼠标、触控笔或数位板读论文、标讲义、整理项目资料。把 PDF 拖进来，就能查原文、画重点，再把另一页或另一篇笔记打开在旁边。
+<p align="center">
+  <a href="https://github.com/poopoo5194379/LiftInk/releases"><img alt="Version" height="25" src="https://img.shields.io/github/v/release/poopoo5194379/LiftInk?include_prereleases&amp;label=Version&amp;color=407bb6"></a>
+  <a href="https://github.com/poopoo5194379/LiftInk/releases"><img alt="Downloads" height="25" src="https://img.shields.io/github/downloads/poopoo5194379/LiftInk/total?label=Downloads&amp;color=407bb6"></a>
+  <a href="https://github.com/poopoo5194379/LiftInk/releases/tag/v1.0.7"><img alt="当前发布版构建通过" height="25" src="https://img.shields.io/badge/Build-Passing-389553"></a>
+</p>
+<p align="center">
+  <img alt="Windows" height="25" src="https://img.shields.io/badge/Windows-537ba9">
+  <img alt="macOS" height="25" src="https://img.shields.io/badge/macOS-537ba9">
+  <img alt="Local First" height="25" src="https://img.shields.io/badge/Local%20First-548b77">
+  <img alt="Offline Ready" height="25" src="https://img.shields.io/badge/Offline%20Ready-548b77">
+  <img alt="Free" height="25" src="https://img.shields.io/badge/Free-548b77">
+</p>
 
-[**下载桌面预览版**](https://github.com/poopoo5194379/LiftInk/releases) · [反馈问题](https://github.com/poopoo5194379/LiftInk/issues)
+---
+
+<p align="center">
+  <a href="https://github.com/poopoo5194379/LiftInk/releases/download/v1.0.7/LiftInk-1.0.7-setup.exe"><img src="screenshots/windows.svg" width="49%" alt="下载 Windows x64 安装包"></a>
+  <a href="https://github.com/poopoo5194379/LiftInk/releases/tag/v1.0.7"><img src="screenshots/macos.svg" width="49%" alt="前往发布页选择 macOS Apple Silicon 或 Intel 下载"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/poopoo5194379/LiftInk/releases/download/v1.0.7/LiftInk-1.0.7-setup.exe">Windows x64</a> ·
+  <a href="https://github.com/poopoo5194379/LiftInk/releases/download/v1.0.7/LiftInk-1.0.7-mac-arm64.dmg">Mac Apple 芯片</a> ·
+  <a href="https://github.com/poopoo5194379/LiftInk/releases/download/v1.0.7/LiftInk-1.0.7-mac-x64.dmg">Mac Intel</a>
+</p>
+<p align="center">
+  <a href="https://github.com/poopoo5194379/LiftInk/releases">所有版本</a> · <a href="https://github.com/poopoo5194379/LiftInk/issues">反馈问题</a>
+</p>
 
 ![LiftInk 默认主页](screenshots/liftink-default-home.png)
 
@@ -31,12 +59,3 @@
 ## 数据与备份
 
 日常使用无需登录。笔记和附件保存在本机。换电脑时，可以在「设置 → 文件与备份」创建资料库快照，到新电脑恢复。分享给其他人查看时，可以按笔记类型导出 PDF、图片或 Markdown。要保留 LiftInk 中可继续编辑的笔记和附件，可以导出原生 `.liftink` 备份。
-
-## 从源码运行
-
-```powershell
-npm ci
-npm run dev
-```
-
-运行 `npm run build` 检查并构建应用。开发约定和桌面验收分别记录在[开发指南](docs/DEV-WORKFLOW.md)和[发布验收](docs/QA-RELEASE.md)。

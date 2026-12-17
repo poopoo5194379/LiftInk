@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="216" viewBox="0 0 480 216">
+  <title>macOS Apple Silicon / Intel</title>
+  <rect x="1" y="1" width="478" height="214" rx="14" fill="#fbfbfb" stroke="#d8dce1"/>
+  <g fill="none" stroke="#17191c" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6" transform="translate(226 21)">
+    <rect x="4" y="2" width="20" height="17" rx="2.5"/><path d="M4 19l-3 4a1 1 0 0 0 1 1h24a1 1 0 0 0 1-1l-3-4"/>
+  </g>
+  <g text-anchor="middle" font-family="Arial, Helvetica, sans-serif">
+    <text x="240" y="90" font-weight="700" font-size="25" fill="#141619">macOS</text>
+    <text x="240" y="123" font-size="21" fill="#5f6266">Apple Silicon / Intel</text>
+    <rect x="18" y="147" width="444" height="49" rx="24.5" stroke="#cdd1d6" fill="none" stroke-width="1.5"/>
+    <path d="M214 162v12m-5-5 5 5 5-5m-13 6v3q0 2 2 2h12q2 0 2-2v-3" stroke="#525961" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="254" y="178" font-size="19" font-family="Microsoft YaHei, PingFang SC, sans-serif" fill="#48505a">下载</text>
+  </g>
+</svg>
