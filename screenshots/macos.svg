@@ -1,14 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="480" height="216" viewBox="0 0 480 216">
-  <title>macOS Apple Silicon / Intel</title>
-  <rect x="1" y="1" width="478" height="214" rx="14" fill="#fbfbfb" stroke="#d8dce1"/>
-  <g fill="none" stroke="#17191c" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6" transform="translate(226 21)">
-    <rect x="4" y="2" width="20" height="17" rx="2.5"/><path d="M4 19l-3 4a1 1 0 0 0 1 1h24a1 1 0 0 0 1-1l-3-4"/>
-  </g>
-  <g text-anchor="middle" font-family="Arial, Helvetica, sans-serif">
-    <text x="240" y="90" font-weight="700" font-size="25" fill="#141619">macOS</text>
-    <text x="240" y="123" font-size="21" fill="#5f6266">Apple Silicon / Intel</text>
-    <rect x="18" y="147" width="444" height="49" rx="24.5" stroke="#cdd1d6" fill="none" stroke-width="1.5"/>
-    <path d="M214 162v12m-5-5 5 5 5-5m-13 6v3q0 2 2 2h12q2 0 2-2v-3" stroke="#525961" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="254" y="178" font-size="19" font-family="Microsoft YaHei, PingFang SC, sans-serif" fill="#48505a">下载</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="118" viewBox="0 0 480 118">
+  <title>下载 macOS · Apple Silicon / Intel · DMG</title>
+  <style>
+    .card { fill: #faf8ff; stroke: #e3dcf4 }
+    .icon { fill: #ece5fc }
+    .platform { fill: #7147b5 }
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; fill: #30234e }
+    .detail { fill: #66577c }
+    @media (max-width: 325px) {
+      .detail { display: none }
+      .name { font-size: 39px; transform: translate(-8px, 17px) }
+      .button { transform: translate(-171px, -24px) scale(1.4) }
+      .button text { font-size: 22px }
+    }
+    @media (prefers-color-scheme: dark) {
+      .card { fill: #211d30; stroke: #493c64 }
+      .icon { fill: #382950 }
+      .platform { fill: #cbb0ff }
+      text { fill: #fcfaff }
+      .detail { fill: #cec3e1 }
+    }
+  </style>
+  <rect class="card" x="1" y="1" width="478" height="116" rx="20" stroke-width="1.5"/>
+  <rect class="icon" x="23" y="27" width="64" height="64" rx="18"/>
+  <path class="platform" transform="translate(36 37) scale(1.65)" d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.3.74 3.09.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.49 7.13-.58 1.5-1.33 2.99-2.55 4.08ZM12.03 7.25c-.15-2.23 1.66-4.07 3.75-4.25.29 2.58-2.34 4.5-3.75 4.25Z"/>
+  <text class="name" x="106" y="56" font-size="27" font-weight="650">macOS</text>
+  <text class="detail" x="107" y="84" font-size="17">Apple Silicon / Intel · DMG</text>
+  <g class="button">
+    <rect x="352" y="36" width="104" height="46" rx="23" fill="#7048b8"/>
+    <path d="M380 49v14m-6-6 6 6 6-6m-15 6v3q0 2 2 2h14q2 0 2-2v-3" stroke="#fff" fill="none" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="415" y="66" style="fill:white" text-anchor="middle" font-size="19" font-weight="600">下载</text>
   </g>
 </svg>

@@ -1,14 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="480" height="216" viewBox="0 0 480 216">
-  <title>Windows x64</title>
-  <rect x="1" y="1" width="478" height="214" rx="14" fill="#fbfbfb" stroke="#d8dce1"/>
-  <g fill="none" stroke="#17191c" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6" transform="translate(226 21)">
-    <rect x="2" y="2" width="24" height="17" rx="2.5"/><path d="M10 19v5m8-5v5M7 24h14"/>
-  </g>
-  <g text-anchor="middle" font-family="Arial, Helvetica, sans-serif">
-    <text x="240" y="90" font-weight="700" font-size="25" fill="#141619">Windows</text>
-    <text x="240" y="123" font-size="21" fill="#5f6266">x64</text>
-    <rect x="18" y="147" width="444" height="49" rx="24.5" stroke="#cdd1d6" fill="none" stroke-width="1.5"/>
-    <path d="M214 162v12m-5-5 5 5 5-5m-13 6v3q0 2 2 2h12q2 0 2-2v-3" stroke="#525961" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="254" y="178" font-size="19" font-family="Microsoft YaHei, PingFang SC, sans-serif" fill="#48505a">下载</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="118" viewBox="0 0 480 118">
+  <title>下载 Windows · x64 · EXE</title>
+  <style>
+    .card { fill: #faf8ff; stroke: #e3dcf4 }
+    .icon { fill: #ece5fc }
+    .platform { fill: #7147b5 }
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; fill: #30234e }
+    .detail { fill: #66577c }
+    @media (max-width: 325px) {
+      .detail { display: none }
+      .name { font-size: 39px; transform: translate(-8px, 17px) }
+      .button { transform: translate(-171px, -24px) scale(1.4) }
+      .button text { font-size: 22px }
+    }
+    @media (prefers-color-scheme: dark) {
+      .card { fill: #211d30; stroke: #493c64 }
+      .icon { fill: #382950 }
+      .platform { fill: #cbb0ff }
+      text { fill: #fcfaff }
+      .detail { fill: #cec3e1 }
+    }
+  </style>
+  <rect class="card" x="1" y="1" width="478" height="116" rx="20" stroke-width="1.5"/>
+  <rect class="icon" x="23" y="27" width="64" height="64" rx="18"/>
+  <path class="platform" d="M39 43h15v15H39zm17 0h15v15H56zM39 60h15v15H39zm17 0h15v15H56z"/>
+  <text class="name" x="106" y="56" font-size="27" font-weight="650">Windows</text>
+  <text class="detail" x="107" y="84" font-size="17">x64 · EXE</text>
+  <g class="button">
+    <rect x="352" y="36" width="104" height="46" rx="23" fill="#7048b8"/>
+    <path d="M380 49v14m-6-6 6 6 6-6m-15 6v3q0 2 2 2h14q2 0 2-2v-3" stroke="#fff" fill="none" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="415" y="66" style="fill:white" text-anchor="middle" font-size="19" font-weight="600">下载</text>
   </g>
 </svg>

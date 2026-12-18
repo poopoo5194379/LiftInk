@@ -1,28 +1,16 @@
-<h1 align="center">LiftInk</h1>
-
 <p align="center">
-  <strong>为电脑与数位板而生的手写笔记软件</strong>
-</p>
-<p align="center">A paperless learning workspace for pen tablets.</p>
-
-<p align="center">
-  <a href="https://github.com/poopoo5194379/LiftInk/releases"><img alt="Version" height="25" src="https://img.shields.io/github/v/release/poopoo5194379/LiftInk?include_prereleases&amp;label=Version&amp;color=407bb6"></a>
-  <a href="https://github.com/poopoo5194379/LiftInk/releases"><img alt="Downloads" height="25" src="https://img.shields.io/github/downloads/poopoo5194379/LiftInk/total?label=Downloads&amp;color=407bb6"></a>
-  <a href="https://github.com/poopoo5194379/LiftInk/releases/tag/v1.0.7"><img alt="当前发布版构建通过" height="25" src="https://img.shields.io/badge/Build-Passing-389553"></a>
-</p>
-<p align="center">
-  <img alt="Windows" height="25" src="https://img.shields.io/badge/Windows-537ba9">
-  <img alt="macOS" height="25" src="https://img.shields.io/badge/macOS-537ba9">
-  <img alt="Local First" height="25" src="https://img.shields.io/badge/Local%20First-548b77">
-  <img alt="Offline Ready" height="25" src="https://img.shields.io/badge/Offline%20Ready-548b77">
-  <img alt="Free" height="25" src="https://img.shields.io/badge/Free-548b77">
+  <img src="screenshots/liftink.svg" width="100%" alt="LiftInk · 为电脑与数位板而生的手写笔记软件。Handwritten notes for your computer and pen tablet. 本地存储 · 离线可用 · 免费使用">
 </p>
 
----
+<p align="center">
+  <a href="https://github.com/poopoo5194379/LiftInk/releases"><img alt="最新版本 · Release" height="23" src="https://img.shields.io/github/v/release/poopoo5194379/LiftInk?include_prereleases&amp;style=flat&amp;label=Release&amp;labelColor=EDE8FB&amp;color=6846AE&amp;logo=github&amp;logoColor=6846AE"></a>
+  &nbsp;
+  <a href="https://github.com/poopoo5194379/LiftInk/releases"><img alt="累计下载 · Downloads" height="23" src="https://img.shields.io/github/downloads/poopoo5194379/LiftInk/total?style=flat&amp;label=Downloads&amp;labelColor=EDE8FB&amp;color=6846AE&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNjg0NmFlIiBzdHJva2Utd2lkdGg9IjIuMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNMTIgM3YxMm0tNS01IDUgNSA1LTVNMyAxNXY1aDE4di01Ii8%2BPC9zdmc%2B"></a>
+</p>
 
 <p align="center">
-  <a href="https://github.com/poopoo5194379/LiftInk/releases/download/v1.0.7/LiftInk-1.0.7-setup.exe"><img src="screenshots/windows.svg" width="49%" alt="下载 Windows x64 安装包"></a>
-  <a href="https://github.com/poopoo5194379/LiftInk/releases/tag/v1.0.7"><img src="screenshots/macos.svg" width="49%" alt="前往发布页选择 macOS Apple Silicon 或 Intel 下载"></a>
+  <a href="https://github.com/poopoo5194379/LiftInk/releases/download/v1.0.7/LiftInk-1.0.7-setup.exe"><img src="screenshots/windows.svg" width="49%" alt="下载 Windows x64 安装包 · Download for Windows"></a>
+  <a href="https://github.com/poopoo5194379/LiftInk/releases/tag/v1.0.7"><img src="screenshots/macos.svg" width="49%" alt="选择 macOS Apple 芯片或 Intel 安装包 · Download for Mac"></a>
 </p>
 
 <p align="center">
@@ -31,7 +19,7 @@
   <a href="https://github.com/poopoo5194379/LiftInk/releases/download/v1.0.7/LiftInk-1.0.7-mac-x64.dmg">Mac Intel</a>
 </p>
 <p align="center">
-  <a href="https://github.com/poopoo5194379/LiftInk/releases">所有版本</a> · <a href="https://github.com/poopoo5194379/LiftInk/issues">反馈问题</a>
+  <a href="https://github.com/poopoo5194379/LiftInk/releases">所有版本 · Releases</a> &nbsp;·&nbsp; <a href="https://github.com/poopoo5194379/LiftInk/issues">反馈问题 · Issues</a>
 </p>
 
 ![LiftInk 默认主页](screenshots/liftink-default-home.png)
