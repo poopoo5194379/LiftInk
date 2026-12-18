@@ -1,0 +1,49 @@
+name: Refresh README badges
+on:
+  release:
+    types: [published, edited, deleted]
+  schedule:
+    - cron: '27 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/readme-badges.yml']
+
+permissions:
+  contents: write
+
+concurrency: readme-badges
+jobs:
+  refresh:
+    if: github.repository == 'poopoo5194379/LiftInk' && (github.event_name == 'release' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Refresh the two numbers on the badges branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'JS'
+          import {execFileSync} from 'node:child_process'
+          const api = (...args) => JSON.parse(execFileSync('gh', ['api', ...args], {encoding: 'utf8', maxBuffer: 32 * 1024 * 1024}))
+          const repo = 'repos/poopoo5194379/LiftInk'
+          const releases = api('--paginate', '--slurp', repo + '/releases?per_page=100').flat().filter(r => !r.draft)
+          const version = releases.map(r => r.tag_name).filter(v => /^v\d+\.\d+\.\d+$/.test(v))
+            .sort((a,b) => b.localeCompare(a, 'en', {numeric: true}))[0]
+          const count = releases.flatMap(r => r.assets)
+            .filter(a => a.state === 'uploaded' && /\.(exe|dmg)$/i.test(a.name))
+            .reduce((n,a) => n + a.download_count, 0)
+          if (!version || !Number.isSafeInteger(count) || count < 0) throw Error('Bad release data')
+          const path = repo + '/contents/stats.svg'
+          const file = api(path + '?ref=badges')
+          const before = Buffer.from(file.content, 'base64').toString('utf8')
+          const replace = (s, id, value) => {
+            const re = new RegExp('(<text [^>]*id="' + id + '"[^>]*>)[^<]*(</text>)')
+            if (!re.test(s)) throw Error('Missing badge ' + id)
+            return s.replace(re, (_, start, end) => start + value + end)
+          }
+          const after = replace(replace(before, 'version', version), 'downloads', count.toLocaleString('en-US'))
+          if (before !== after) api(path, '--method', 'PUT', '-f', 'branch=badges', '-f', 'sha=' + file.sha,
+            '-f', 'message=Refresh release stats', '-f', 'content=' + Buffer.from(after).toString('base64'))
+          console.log(version, count)
+          JS

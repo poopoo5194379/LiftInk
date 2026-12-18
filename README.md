@@ -1,11 +1,9 @@
 <p align="center">
-  <img src="screenshots/liftink.svg" width="100%" alt="LiftInk · 为电脑与数位板而生的手写笔记软件。Handwritten notes for your computer and pen tablet. 本地存储 · 离线可用 · 免费使用">
+  <img src="screenshots/liftink.svg" width="100%" alt="LiftInk · 专为平视书写设计的笔记软件。Write on your pen tablet. Keep your eyes on the screen. 本地存储 · 离线可用 · 免费使用">
 </p>
 
 <p align="center">
-  <a href="https://github.com/poopoo5194379/LiftInk/releases"><img alt="最新版本 · Release" height="23" src="https://img.shields.io/github/v/release/poopoo5194379/LiftInk?include_prereleases&amp;style=flat&amp;label=Release&amp;labelColor=EDE8FB&amp;color=6846AE&amp;logo=github&amp;logoColor=6846AE"></a>
-  &nbsp;
-  <a href="https://github.com/poopoo5194379/LiftInk/releases"><img alt="累计下载 · Downloads" height="23" src="https://img.shields.io/github/downloads/poopoo5194379/LiftInk/total?style=flat&amp;label=Downloads&amp;labelColor=EDE8FB&amp;color=6846AE&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNjg0NmFlIiBzdHJva2Utd2lkdGg9IjIuMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNMTIgM3YxMm0tNS01IDUgNSA1LTVNMyAxNXY1aDE4di01Ii8%2BPC9zdmc%2B"></a>
+  <a href="https://github.com/poopoo5194379/LiftInk/releases"><img alt="最新版本 · Version 与累计下载量 · Downloads" width="86%" src="https://raw.githubusercontent.com/poopoo5194379/LiftInk/badges/stats.svg"></a>
 </p>
 
 <p align="center">
