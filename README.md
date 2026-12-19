@@ -7,14 +7,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/poopoo5194379/LiftInk/releases/download/v1.0.7/LiftInk-1.0.7-setup.exe"><img src="screenshots/windows.svg" width="49%" alt="下载 Windows x64 安装包 · Download for Windows"></a>
-  <a href="https://github.com/poopoo5194379/LiftInk/releases/tag/v1.0.7"><img src="screenshots/macos.svg" width="49%" alt="选择 macOS Apple 芯片或 Intel 安装包 · Download for Mac"></a>
+  <a href="https://github.com/poopoo5194379/LiftInk/releases/download/v1.0.9/LiftInk-1.0.9-setup.exe"><img src="screenshots/windows.svg" width="49%" alt="下载 Windows x64 安装包 · Download for Windows"></a>
+  <a href="https://github.com/poopoo5194379/LiftInk/releases/tag/v1.0.9"><img src="screenshots/macos.svg" width="49%" alt="选择 macOS Apple 芯片或 Intel 安装包 · Download for Mac"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/poopoo5194379/LiftInk/releases/download/v1.0.7/LiftInk-1.0.7-setup.exe">Windows x64</a> ·
-  <a href="https://github.com/poopoo5194379/LiftInk/releases/download/v1.0.7/LiftInk-1.0.7-mac-arm64.dmg">Mac Apple 芯片</a> ·
-  <a href="https://github.com/poopoo5194379/LiftInk/releases/download/v1.0.7/LiftInk-1.0.7-mac-x64.dmg">Mac Intel</a>
+  <a href="https://github.com/poopoo5194379/LiftInk/releases/download/v1.0.9/LiftInk-1.0.9-setup.exe">Windows x64</a> ·
+  <a href="https://github.com/poopoo5194379/LiftInk/releases/download/v1.0.9/LiftInk-1.0.9-mac-arm64.dmg">Mac Apple 芯片</a> ·
+  <a href="https://github.com/poopoo5194379/LiftInk/releases/download/v1.0.9/LiftInk-1.0.9-mac-x64.dmg">Mac Intel</a>
 </p>
 <p align="center">
   <a href="https://github.com/poopoo5194379/LiftInk/releases">所有版本 · Releases</a> &nbsp;·&nbsp; <a href="https://github.com/poopoo5194379/LiftInk/issues">反馈问题 · Issues</a>
