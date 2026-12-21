@@ -27,7 +27,7 @@
     </g>
     <text class="label" x="76" y="43">最新版本<tspan class="en"> · Version</tspan></text>
     <path d="M258 21v30" class="separator"/>
-    <text class="value" id="version" x="337" y="46">v1.0.9</text>
+    <text class="value" id="version" x="337" y="46">v1.0.10</text>
   </g>
   <g transform="translate(455 5)">
     <rect width="426" height="72" rx="36" fill="url(#plum)"/>
